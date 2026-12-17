@@ -8,6 +8,9 @@ Container Apps の既定の HTTPS ホストでゲートウェイを公開し、E
 
 ## 基盤も作成する場合の Bicep 設定
 
+azd で新規配備する手順と環境別の標準設定は [infra の構成](../README.md) と [構築手順](../../docs/setup/README.md) に記載しています。以下は従来の Bicep 直接配備と iPhone 検証用テンプレートの手順です。
+
+
 VNet、Azure Database for PostgreSQL、ACR、監視基盤も同じ配備で作成する場合は [main.bicep](main.bicep) を使います。配備先に合わせて [パラメーターファイル](environments/) を一つ選び、リージョン、アドレス範囲、SKU を確認します。API と worker は別の Container Apps として各1台以上で稼働します。
 
 1. 配備先の `POCKET_DB_ADMIN_PASSWORD` とネットワーク設定で基盤を用意し、4イメージを ACR に格納します。API と移行用の DB 接続 URI は `sslmode=verify-full` を指定し、`POCKET_DATABASE_URL` と `POCKET_MIGRATION_DATABASE_URL` に分けます。

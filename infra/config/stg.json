@@ -1,0 +1,5 @@
+{
+  "$schema": "./options.schema.json",
+  "$comment": "サービスごとに capacity/ の common と profiles.stg を適用します。",
+  "capacityProfile": "stg"
+}

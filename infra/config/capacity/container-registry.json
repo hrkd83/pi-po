@@ -1,0 +1,10 @@
+{
+  "$schema": "./capacity.schema.json",
+  "$comment": "基盤を新設する場合の Azure Container Registry の SKU を環境別に指定します。",
+  "common": {},
+  "profiles": {
+    "dev": { "registrySku": "Basic" },
+    "stg": { "registrySku": "Basic" },
+    "prod": { "registrySku": "Standard" }
+  }
+}

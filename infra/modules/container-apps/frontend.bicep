@@ -1,3 +1,6 @@
+import { SizingEnvironment, sizingProfiles } from '../capacity.bicep'
+
+param sizingEnvironment SizingEnvironment = 'dev'
 param location string
 param prefix string
 param environmentId string
@@ -22,6 +25,7 @@ func revisionTraffic(liveRevisionName string) array => empty(liveRevisionName) ?
   { revisionName: liveRevisionName, weight: 100 }
 ]
 
+var sizing = sizingProfiles[sizingEnvironment]
 var pullIdentity = {
   type: 'UserAssigned'
   userAssignedIdentities: {
@@ -69,10 +73,7 @@ resource webApps 'Microsoft.App/containerApps@2025-01-01' = [for site in sites: 
         {
           name: site.name
           image: '${registryServer}/${site.repository}@${site.digest}'
-          resources: {
-            cpu: json('0.25')
-            memory: '0.5Gi'
-          }
+          resources: sizing.frontendResources
           probes: [
             {
               type: 'Liveness'
@@ -93,10 +94,7 @@ resource webApps 'Microsoft.App/containerApps@2025-01-01' = [for site in sites: 
           ]
         }
       ]
-      scale: {
-        minReplicas: 1
-        maxReplicas: 4
-      }
+      scale: sizing.httpScale
     }
   }
 }]
@@ -136,10 +134,7 @@ resource gateway 'Microsoft.App/containerApps@2025-01-01' = if (!empty(gatewayIm
             { name: 'POCKET_REGISTRATION_UPSTREAM', value: '${prefix}-registration.internal.${environmentDomain}' }
             { name: 'POCKET_WEB_UPSTREAM', value: '${prefix}-web.internal.${environmentDomain}' }
           ]
-          resources: {
-            cpu: json('0.25')
-            memory: '0.5Gi'
-          }
+          resources: sizing.frontendResources
           probes: [
             {
               type: 'Liveness'
@@ -160,10 +155,7 @@ resource gateway 'Microsoft.App/containerApps@2025-01-01' = if (!empty(gatewayIm
           ]
         }
       ]
-      scale: {
-        minReplicas: 1
-        maxReplicas: 4
-      }
+      scale: sizing.httpScale
     }
   }
 }

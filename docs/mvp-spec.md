@@ -41,7 +41,7 @@ pi-poは、**IT部門から全社員に、IT環境の稼働状況と新しい機
 | --- | --- |
 | **Mac・ローカル確認済み** | OrbStackでComposeを起動し、動作と1分後の自動停止を確認した。Macは外部に公開せず、Cloudflare Tunnelも使わない。自動停止はローカルの試験結果で、Azureの撤去は別に行う。 |
 | **個人Azure・再配備済み** | 東日本の非公開PostgreSQL 17（B1ms、32 GiB）で本人1名の台帳を維持し、移行ジョブが成功。APIとワーカー、社員登録Web、管理Webを更新し、既存のゲートウェイを含む4アプリの準備完了を確認。両WebとDBの疎通、Entraへの転送、Appleの関連付けを確認した。自動SCIMは無効（503）。共用ACRの検証用4リポジトリへの読み取り権限は撤去時に失効させる。 |
-| **配備先で確認する項目** | ACA既定のHTTPSホストで、自動SCIM、初回登録、複数人での権限・チャット・未読者への再通知、利用停止、障害時の動作、負荷と切り戻しを確認する。 |
+| **配備先で確認する項目** | Azure DNS で用意した公開ホストの HTTPS で、自動SCIM、初回登録、複数人での権限・チャット・未読者への再通知、利用停止、障害時の動作、負荷と切り戻しを確認する。 |
 | **Android・次段階** | Expoの共通実装を維持し、FCMを追加して会社環境で実機確認する。iPhoneとは別に結果を記録する。 |
 
 **個人環境の本人確認。** 検証用Entraに単一テナントのWebアプリ、公開証明書、HTTPSのコールバックURIを登録済み。Azure Container Appsの既定のゲートウェイFQDNを `.env.iphone` の `POCKET_RP_DOMAIN` に設定し、[scripts/iphone-env.sh](../scripts/iphone-env.sh) で読み込む。OIDCの戻り先、API、パスキーのRP ID、iPhoneのAssociated Domainsを同じホストに揃えた。`/api/entra/start` からEntraへのリダイレクトとPKCE（S256）、デモ無効、自動SCIM無効（503）を確認。検証テナントでの本人確認、社員台帳との照合、登録用QRの発行とスマホによる作成要求の受付まで確認した。登録済みパスキーによるログインと通知先登録も確認した。端末での保存と6桁照合・PC承認の画面操作は個別に確認していない。
@@ -154,7 +154,7 @@ SCIMの `active=false` や削除、pi-poでの手動停止を受けたら、pi-p
 
 ### 実行構成
 
-公開ゲートウェイ、社員登録Web、管理Web、API、ワーカーを1つのContainer Apps環境に配備する。既定のHTTPSホストを公開入口とし、APIとワーカーはPostgreSQLに接続する。個人AzureでのiPhone検証ではAPIとワーカーを同じContainer Appに配置し、自動SCIMを無効にした。
+公開ゲートウェイ、社員登録Web、管理Web、API、ワーカーを1つのContainer Apps環境に配備する。Azure DNS の公開ホスト名をゲートウェイのカスタムドメインに設定し、APIとワーカーはPostgreSQLに接続する。個人AzureでのiPhone検証ではAPIとワーカーを同じContainer Appに配置し、自動SCIMを無効にした。
 
 ```mermaid
 flowchart LR
@@ -226,13 +226,17 @@ apps/
 packages/
   api-client/                # OpenAPIから生成した型と共通HTTPクライアント
   design-tokens/             # 色、文字、余白の共通値
-infra/bicep/
-  pilot-foundation.bicep     # 個人用の一時基盤
-  pilot.bicep                # 個人用の4アプリと移行用Job
-  main.bicep                 # VNet、PostgreSQL、ACRとアプリの配備
-  modules/
-  environments/              # main.bicep のパラメーターファイル
-infra/nginx/                 # 公開ゲートウェイと各Webの静的配信
+azure.yaml                   # azd が読むプロジェクト設定
+params/                      # 入力例とJSON Schema
+infra/
+  main.bicep                 # 指定した既存リソースグループへの段階配備
+  main.bicepparam            # .local の入力と実行時の環境変数を受け渡す
+  config/                    # dev・stg・prod の環境設定と capacity/ のサイズ定義
+  modules/foundation.bicep   # VNet、PostgreSQL、ACR、Container Apps環境を用意
+  modules/container-apps/    # 公開ゲートウェイ・両Web・API・ワーカー・DB移行Job
+  bicep/pilot-foundation.bicep # 個人用の一時基盤
+  bicep/pilot.bicep          # 個人用の4アプリと移行用Job
+  nginx/                     # 公開ゲートウェイと各Webの静的配信
 Dockerfile                   # API・ゲートウェイ・各Webの個別ターゲット
 docs/
 package.json                 # pnpmのバージョンを固定
@@ -307,7 +311,7 @@ WebはそれぞれのSPA（`ssr: false`）の `index.html` と静的アセット
 
 ### AzureとBicep
 
-#### 個人のAzureに数時間だけ配備する構成
+#### 個人AzureでのiPhone検証に使った構成
 
 [配備手順とパラメーター](../infra/bicep/README.md)に従い、共用ACRとは別の専用リソースグループに増分モードで適用する。
 
@@ -319,7 +323,13 @@ WebはそれぞれのSPA（`ssr: false`）の `index.html` と静的アセット
 
 #### Container Appsへの配備
 
-[配備手順](setup/README.md)に従い、既存のACRとPostgreSQLに接続できるContainer Apps環境を選ぶ。ゲートウェイの既定のHTTPSホストを確認し、Entraの戻り先、WebAuthnのRP ID、モバイルアプリの接続先を揃える。既存リソースを指定して段階的に配備するテンプレートは追加作業となる。VNet・PostgreSQL・ACRもまとめて作成する場合は [main.bicep](../infra/bicep/main.bicep) と[パラメーターファイル](../infra/bicep/environments/)を使う。
+最初に [Azure パブリック DNS](setup/00-public-dns.md) の既存ゾーンを選ぶか子ゾーンを委任し、公開ホスト名を決める。次にアプリの配備先のサブスクリプションと既存のリソースグループを選ぶ。`params/<profile>.example.json` を `.local/<環境名>/params.local.json` にコピーし、`publicHostname` と配備先固有の値を記入する。記入欄と各段階の必須値は[入力スキーマ](../params/params.schema.json)に定める。秘密値は実行時の環境変数で渡す。
+
+Container Apps の各段階には `azd up` を使う。基盤を新設するときは `foundation` から始める。イメージを ACR に格納し、`gateway` で取得した既定 FQDN を CNAME の宛先に、所有権確認 ID を TXT に登録する。Container Apps のマネージド証明書を関連付け、その ID を `customDomainCertificateId` に保存する。公開ホストで HTTPS を確認し、Entra の戻り先、WebAuthn の RP ID、モバイルアプリの接続先をそのホストに揃える。`migration` で作成した DB 移行ジョブを手動で実行し、成功を確認してから `apps` を適用する。[ゲートウェイの手順](setup/02-gateway.md)・[azd ワークフロー](../azure.yaml)
+
+dev・stg・prod は同じアプリ構成と配備手順を使い、入力の `configFile` で[公開環境設定](../infra/config/)を選ぶ。その `capacityProfile` がSKUとリソースサイズを決める。devの初期値は登録者が最大100人程度の利用を想定し、Consumptionの公開ゲートウェイ、社員登録Web、管理Web、APIをそれぞれ1〜2レプリカ、ワーカーを1レプリカ固定とする。DB移行ジョブは移行時に手動実行する。[環境別のサイズ定義](../infra/config/capacity/)・[配備先の準備](setup/01-prerequisites.md)
+
+環境の標準ingressプロキシはAzureが管理し、アプリとは独立してスケールする。devの配備後に、無通信時間を置いて各アプリのレプリカ数を確認し、公開ホストの `/_pocket/gateway-health`、`/setup/`、`/admin/`、`/health/ready` の初回応答を調べる。最後の経路ではAPIからDBまでの疎通を確認する。dev の公開 DNS 委任・証明書発行・HTTPS 疎通、無通信後の応答と同時アクセス時の性能は未検証。[環境のingress](https://learn.microsoft.com/azure/container-apps/ingress-environment-configuration)
 
 **障害試験。** Entraや社内ネットワークへの経路を切り、登録済み社員とIT部門が新しくログインして読み書きできることを確認する。既存のDB接続を切った後も試す。再起動・増設までを保証範囲に含める場合は、ACRからのイメージ取得とシークレット解決も合わせて試す。[コンテナのマネージドIDによるイメージ取得](https://learn.microsoft.com/en-us/azure/container-apps/managed-identity-image-pull)
 

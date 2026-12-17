@@ -1,9 +1,10 @@
 targetScope = 'resourceGroup'
 
-import { PushConfiguration } from 'modules/runtime.bicep'
+import { PushConfiguration } from '../modules/container-apps/runtime.bicep'
+import { SizingEnvironment } from '../modules/capacity.bicep'
 
-@allowed(['staging', 'prod'])
-param environment string
+@description('Capacity environment. Existing deployments can continue passing the legacy staging alias.')
+param environment SizingEnvironment | 'staging'
 param location string = resourceGroup().location
 param addressSpace string
 param containerSubnetPrefix string
@@ -12,12 +13,10 @@ param databaseSubnetPrefix string
 param dbAdministrator string = 'pocket_admin'
 @secure()
 param dbAdministratorPassword string
-param postgresSku string
-@allowed(['Burstable', 'GeneralPurpose', 'MemoryOptimized'])
-param postgresTier string
+param postgresSku string?
+param postgresTier ('Burstable' | 'GeneralPurpose' | 'MemoryOptimized')?
 param backupRetentionDays int = 7
-@allowed(['Basic', 'Standard', 'Premium'])
-param registrySku string = 'Basic'
+param registrySku ('Basic' | 'Standard' | 'Premium')?
 
 @description('Set an API image digest to provision the migration job and any enabled backend apps.')
 param imageDigest string = ''
@@ -61,57 +60,36 @@ param apns PushConfiguration?
 @secure()
 param scimToken string = ''
 
-var suffix = uniqueString(resourceGroup().id, environment)
+var sizingEnvironment = environment == 'dev' ? 'dev' : environment == 'prod' ? 'prod' : 'stg'
 var prefix = 'pocket-${environment}'
 
-module network 'modules/network.bicep' = {
-  name: '${prefix}-network'
+module foundation '../modules/foundation.bicep' = {
+  name: '${prefix}-foundation'
   params: {
+    environment: sizingEnvironment
+    nameEnvironment: environment
     location: location
-    prefix: prefix
     addressSpace: addressSpace
     containerSubnetPrefix: containerSubnetPrefix
     databaseSubnetPrefix: databaseSubnetPrefix
-  }
-}
-
-module database 'modules/database.bicep' = {
-  name: '${prefix}-database'
-  params: {
-    location: location
-    serverName: '${prefix}-${suffix}'
-    subnetId: network.outputs.databaseSubnetId
-    privateDnsZoneId: network.outputs.postgresDnsId
-    administratorLogin: dbAdministrator
-    administratorPassword: dbAdministratorPassword
-    skuName: postgresSku
-    skuTier: postgresTier
+    dbAdministrator: dbAdministrator
+    dbAdministratorPassword: dbAdministratorPassword
+    postgresSku: postgresSku
+    postgresTier: postgresTier
     backupRetentionDays: backupRetentionDays
-  }
-}
-
-module platform 'modules/platform.bicep' = {
-  name: '${prefix}-platform'
-  params: {
-    location: location
-    prefix: prefix
-    suffix: suffix
-    containerSubnetId: network.outputs.containerSubnetId
     registrySku: registrySku
   }
 }
 
-module runtime 'modules/runtime.bicep' = if (!empty(imageDigest)) {
+module runtime '../modules/container-apps/runtime.bicep' = if (!empty(imageDigest)) {
   name: '${prefix}-runtime'
-  dependsOn: [
-    database
-  ]
   params: {
     location: location
     prefix: prefix
-    environmentId: platform.outputs.containerEnvironmentId
-    registryServer: platform.outputs.registryServer
-    registryIdentityId: platform.outputs.registryIdentityId
+    environmentId: foundation.outputs.containerEnvironmentId
+    sizingEnvironment: sizingEnvironment
+    registryServer: foundation.outputs.registryServer
+    registryIdentityId: foundation.outputs.registryIdentityId
     repository: imageRepository
     imageDigest: imageDigest
     deployApi: deployApi
@@ -134,15 +112,16 @@ module runtime 'modules/runtime.bicep' = if (!empty(imageDigest)) {
   }
 }
 
-module frontend 'modules/frontend.bicep' = if (!empty(gatewayImageDigest) || !empty(registrationImageDigest) || !empty(webImageDigest)) {
+module frontend '../modules/container-apps/frontend.bicep' = if (!empty(gatewayImageDigest) || !empty(registrationImageDigest) || !empty(webImageDigest)) {
   name: '${prefix}-frontend'
   params: {
     location: location
     prefix: prefix
-    environmentId: platform.outputs.containerEnvironmentId
-    environmentDomain: platform.outputs.containerEnvironmentDomain
-    registryServer: platform.outputs.registryServer
-    registryIdentityId: platform.outputs.registryIdentityId
+    environmentId: foundation.outputs.containerEnvironmentId
+    sizingEnvironment: sizingEnvironment
+    environmentDomain: foundation.outputs.containerEnvironmentDomain
+    registryServer: foundation.outputs.registryServer
+    registryIdentityId: foundation.outputs.registryIdentityId
     gatewayImageDigest: gatewayImageDigest
     registrationImageDigest: registrationImageDigest
     webImageDigest: webImageDigest
@@ -157,12 +136,15 @@ module frontend 'modules/frontend.bicep' = if (!empty(gatewayImageDigest) || !em
   }
 }
 
-output containerEnvironmentId string = platform.outputs.containerEnvironmentId
-output registryName string = platform.outputs.registryName
-output vaultName string = platform.outputs.vaultName
-output logWorkspaceId string = platform.outputs.logWorkspaceId
-output databaseHost string = database.outputs.host
-output databaseName string = database.outputs.databaseName
+output containerEnvironmentId string = foundation.outputs.containerEnvironmentId
+output containerEnvironmentDomain string = foundation.outputs.containerEnvironmentDomain
+output registryName string = foundation.outputs.registryName
+output registryServer string = foundation.outputs.registryServer
+output registryIdentityId string = foundation.outputs.registryIdentityId
+output vaultName string = foundation.outputs.vaultName
+output logWorkspaceId string = foundation.outputs.logWorkspaceId
+output databaseHost string = foundation.outputs.databaseHost
+output databaseName string = foundation.outputs.databaseName
 output migrationJobName string = runtime.?outputs.migrationJobName ?? ''
 output apiHost string = runtime.?outputs.apiHost ?? ''
 output gatewayHost string = frontend.?outputs.gatewayHost ?? ''

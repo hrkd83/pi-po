@@ -1727,7 +1727,7 @@
             <dl>
               <div><dt><code>apps/</code></dt><dd><code>mobile</code> ／ <code>registration</code> ／ <code>web</code> ／ <code>api</code></dd></div>
               <div><dt><code>packages/</code></dt><dd><code>api-client</code> ／ <code>design-tokens</code></dd></div>
-              <div><dt><code>infra/</code></dt><dd><code>bicep</code> ／ <code>nginx</code></dd></div>
+              <div><dt><code>infra/</code></dt><dd><code>main.bicep</code> が <code>config/</code> の設定で <code>modules/</code> を配備。<code>nginx/</code> にWeb配信設定。</dd></div>
             </dl>
             <p>JavaScriptはpnpm workspace、Pythonはuv</p>
             <p>Gitフックでコミットとpush前に機微情報を検査。GitHub ActionsはPRの仮マージ結果とマージ後の<code>main</code>を検査する。</p>
@@ -1736,7 +1736,7 @@
         </div>
         <dl class="sys-facts">
           <div><dt>基盤 · <code>pilot-foundation.bicep</code></dt><dd>専用の仮想ネットワーク（VNet）、Azure Database for PostgreSQL、Container Apps環境、マネージドIDを作成。</dd></div>
-          <div><dt>配備 · <code>pilot.bicep</code></dt><dd>Alembicの移行Job実行後、4アプリをConsumptionで各0〜1レプリカに設定。APIの停止中はワーカーも停止。</dd></div>
+          <div><dt>iPhone検証 · <code>pilot.bicep</code></dt><dd>移行Job実行後、4アプリをConsumptionで各0〜1レプリカに設定。APIの停止中はワーカーも停止。</dd></div>
           <div><dt>確認後すぐに撤去</dt><dd>環境は自動撤去されない。専用グループと検証用トークン・権限を撤去し、共用ACRは残す。</dd></div>
         </dl>
       </section>
@@ -1744,7 +1744,7 @@
         <header class="slide-header">
           <h2 id="deploy-title" tabindex="-1">Azureへの配備手順</h2>
           <p class="headline">公開ホストを決め、<em>同期したアカウントで登録する。</em></p>
-          <p class="summary">AzureとMicrosoft Entra IDが同一テナントにある構成。Container Appsの既定のHTTPSホストを、OIDCの戻り先、パスキーのRP ID、スマホアプリの接続先に使う。</p>
+          <p class="summary">AzureとMicrosoft Entra IDは同一テナント。<a href="setup/00-public-dns.md">Azure パブリック DNS ゾーンを準備</a>し、選んだ公開ホスト名を OIDC の戻り先、パスキーの RP ID、スマホアプリの接続先に使う。</p>
         </header>
 
         <div class="deploy-flow">
@@ -1756,11 +1756,11 @@
             <ol class="deploy-steps deploy-steps-server" role="list">
               <li>
                 <strong>接続先とイメージを用意</strong>
-                <p>ACRとPostgreSQLに届くContainer Apps環境を選び、配備する4イメージをダイジェストで指定</p>
+                <p>記入例を <code>.local/&lt;環境名&gt;/params.local.json</code> にコピーし、<code>configFile</code> で dev・stg・prod の<a href="../infra/config/">環境設定</a>と<a href="../infra/config/capacity/">容量</a>を選ぶ。<code>phase</code> を指定して各段階で <code>azd up</code> を実行。基盤を新設するときは <code>foundation</code> から開始</p>
               </li>
               <li>
-                <strong>ゲートウェイを起動</strong>
-                <p>既定のHTTPSホストで <code>/_pocket/gateway-health</code> の応答を確認</p>
+                <strong>ゲートウェイを独自ドメインで公開</strong>
+                <p>ACA の既定 FQDN に CNAME を向け、TXT で所有権を確認。マネージド証明書を関連付け、公開ホストの <code>/_pocket/gateway-health</code> で HTTPS を確認</p>
               </li>
               <li>
                 <strong>EntraのWebアプリを登録</strong>
@@ -1768,7 +1768,7 @@
               </li>
               <li>
                 <strong>DB移行ジョブを実行</strong>
-                <p>移行用ロールでAlembicを実行し、完了を確認してAPIとワーカーにDBの実行権限を用意</p>
+                <p>移行用ロールでAlembicを手動実行し、完了を確認してAPIとワーカーにDBの実行権限を用意</p>
               </li>
             </ol>
           </section>
@@ -1781,7 +1781,7 @@
             <ol class="deploy-steps deploy-steps-mobile" role="list">
               <li>
                 <strong>API・ワーカー・両Webを起動</strong>
-                <p>APIのDB接続、登録Web <code>/setup/</code>、管理Web <code>/admin/</code> を確認</p>
+                <p>devはゲートウェイ・両Web・APIを各1〜2レプリカ、ワーカーを1レプリカ固定。公開ホストの <code>/setup/</code>・<code>/admin/</code>・<code>/health/ready</code> で確認</p>
               </li>
               <li>
                 <strong>SCIMでアカウントを同期</strong>
@@ -1802,11 +1802,11 @@
           </div>
           <div>
             <dt>確認済みの範囲</dt>
-            <dd>個人Azureでは登録済みiPhoneのログインと通知先登録を確認。上記構成での配備・初回登録の通し試験は未実施。</dd>
+            <dd>個人AzureではiPhoneのログインと通知先登録を確認。devは登録者が最大100人程度の想定。Azure DNS の委任・証明書発行・公開ホストの HTTPS、配備・初回登録、無通信後の初回応答、同時アクセス時の性能は未検証。</dd>
           </div>
           <div>
             <dt>設定値と確認方法</dt>
-            <dd><a href="setup/README.md">Azureへの配備手順</a>・<a href="setup/03-entra.md">Microsoft Entra IDの設定</a>・<a href="prototype-acceptance.md">受け入れ試験</a></dd>
+            <dd><a href="setup/README.md">Azureへの配備手順</a>・<a href="setup/01-prerequisites.md">配備先とサイズの選択</a>・<a href="../params/">記入例</a>・<a href="../params/params.schema.json">入力スキーマ</a>・<a href="setup/03-entra.md">Microsoft Entra IDの設定</a>・<a href="prototype-acceptance.md">受け入れ試験</a></dd>
           </div>
         </dl>
       </section>

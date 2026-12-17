@@ -19,6 +19,7 @@ docs
 .pnpm-store
 .pocket-local
 .local/
+**/params.local.json
 **/.env*
 **/*.p8
 **/*.p12
@@ -39,5 +40,9 @@ docs
 **/.azure
 **/*.parameters.json
 infra/bicep
+infra/main.json
+infra/**/*.snapshot.json
+infra/modules/**/*.json
+params/
 **/google-services.json
 **/GoogleService-Info.plist

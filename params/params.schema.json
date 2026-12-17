@@ -1,0 +1,199 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "pi-po 配備先ごとの入力",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "configFile",
+    "phase",
+    "subscriptionId",
+    "resourceGroupName",
+    "location"
+  ],
+  "properties": {
+    "$schema": { "type": "string" },
+    "$comment": { "type": "string" },
+    "schemaVersion": {
+      "const": 1
+    },
+    "configFile": {
+      "enum": [
+        "../infra/config/dev.json",
+        "../infra/config/stg.json",
+        "../infra/config/prod.json"
+      ],
+      "description": "公開 params ディレクトリを起点として、環境の標準設定を選びます。"
+    },
+    "phase": {
+      "enum": [
+        "foundation",
+        "gateway",
+        "migration",
+        "apps"
+      ]
+    },
+    "subscriptionId": { "$ref": "#/$defs/guid" },
+    "resourceGroupName": {
+      "type": "string",
+      "minLength": 1
+    },
+    "location": {
+      "type": "string",
+      "minLength": 1
+    },
+    "prefix": { "type": "string" },
+    "addressSpace": { "type": "string" },
+    "containerSubnetPrefix": { "type": "string" },
+    "databaseSubnetPrefix": { "type": "string" },
+    "environmentId": { "type": "string" },
+    "environmentDomain": {
+      "type": "string",
+      "description": "ゲートウェイから内部 Web と API への接続に使う、Container Apps 環境の既定ドメイン。"
+    },
+    "registryServer": { "type": "string" },
+    "registryIdentityId": { "type": "string" },
+    "gatewayImageDigest": { "type": "string" },
+    "imageDigest": { "type": "string" },
+    "registrationImageDigest": { "type": "string" },
+    "webImageDigest": { "type": "string" },
+    "imageRepository": { "type": "string" },
+    "gatewayImageRepository": { "type": "string" },
+    "registrationImageRepository": { "type": "string" },
+    "webImageRepository": { "type": "string" },
+    "liveRevisionName": { "type": "string" },
+    "gatewayLiveRevisionName": { "type": "string" },
+    "registrationLiveRevisionName": { "type": "string" },
+    "webLiveRevisionName": { "type": "string" },
+    "publicHostname": {
+      "type": "string",
+      "description": "Azure DNS で用意する公開ホスト名。スキームやパスを含めず、Entra の戻り先とパスキーの RP ID にも同じ名前を使います。"
+    },
+    "customDomainCertificateId": {
+      "type": "string",
+      "description": "初回は空文字。独自ドメインに関連付けた Container Apps 環境の TLS 証明書のリソース ID を、以降の配備にも引き継ぎます。"
+    },
+    "entraTenantId": { "type": "string" },
+    "entraClientId": { "type": "string" },
+    "entraAdminObjectIds": { "type": "string" },
+    "webauthnOrigins": { "type": "string" },
+    "iosAppIds": { "type": "string" },
+    "androidAppPackage": { "type": "string" },
+    "androidSha256Fingerprints": { "type": "string" }
+  },
+  "$defs": {
+    "guid": {
+      "type": "string",
+      "pattern": "^[A-Fa-f0-9]{8}-(?:[A-Fa-f0-9]{4}-){3}[A-Fa-f0-9]{12}$"
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[A-Fa-f0-9]{64}$"
+    },
+    "provided": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "phase": {
+            "enum": [
+              "foundation"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "addressSpace",
+          "containerSubnetPrefix",
+          "databaseSubnetPrefix"
+        ],
+        "properties": {
+          "addressSpace": { "$ref": "#/$defs/provided" },
+          "containerSubnetPrefix": { "$ref": "#/$defs/provided" },
+          "databaseSubnetPrefix": { "$ref": "#/$defs/provided" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "phase": {
+            "enum": [
+              "gateway",
+              "migration",
+              "apps"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "environmentId",
+          "environmentDomain",
+          "registryServer",
+          "registryIdentityId",
+          "gatewayImageDigest"
+        ],
+        "properties": {
+          "environmentId": { "$ref": "#/$defs/provided" },
+          "environmentDomain": { "$ref": "#/$defs/provided" },
+          "registryServer": { "$ref": "#/$defs/provided" },
+          "registryIdentityId": { "$ref": "#/$defs/provided" },
+          "gatewayImageDigest": { "$ref": "#/$defs/digest" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "phase": {
+            "enum": [
+              "migration",
+              "apps"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "imageDigest"
+        ],
+        "properties": {
+          "imageDigest": { "$ref": "#/$defs/digest" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "phase": {
+            "enum": [
+              "apps"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "registrationImageDigest",
+          "webImageDigest",
+          "publicHostname",
+          "entraTenantId",
+          "entraClientId"
+        ],
+        "properties": {
+          "registrationImageDigest": { "$ref": "#/$defs/digest" },
+          "webImageDigest": { "$ref": "#/$defs/digest" },
+          "publicHostname": { "$ref": "#/$defs/provided" },
+          "entraTenantId": { "$ref": "#/$defs/guid" },
+          "entraClientId": { "$ref": "#/$defs/guid" }
+        }
+      }
+    }
+  ]
+}

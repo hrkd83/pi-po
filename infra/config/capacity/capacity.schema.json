@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "pi-po のサービス別容量設定",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "common",
+    "profiles"
+  ],
+  "properties": {
+    "$schema": { "type": "string" },
+    "$comment": { "type": "string" },
+    "common": {
+      "$ref": "#/$defs/fragment"
+    },
+    "profiles": {
+      "type": "object",
+      "required": [
+        "dev",
+        "stg",
+        "prod"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "dev": {
+          "$ref": "#/$defs/fragment"
+        },
+        "stg": {
+          "$ref": "#/$defs/fragment"
+        },
+        "prod": {
+          "$ref": "#/$defs/fragment"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "fragment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frontendResources": {
+          "$ref": "#/$defs/containerResources"
+        },
+        "apiResources": {
+          "$ref": "#/$defs/containerResources"
+        },
+        "workerResources": {
+          "$ref": "#/$defs/containerResources"
+        },
+        "migrationResources": {
+          "$ref": "#/$defs/containerResources"
+        },
+        "httpScale": {
+          "$ref": "#/$defs/replicas"
+        },
+        "workerScale": {
+          "$ref": "#/$defs/replicas"
+        },
+        "postgresSku": {
+          "type": "string",
+          "minLength": 1
+        },
+        "postgresTier": {
+          "enum": [
+            "Burstable",
+            "GeneralPurpose",
+            "MemoryOptimized"
+          ]
+        },
+        "postgresStorageSizeGB": {
+          "type": "integer",
+          "minimum": 32
+        },
+        "registrySku": {
+          "enum": [
+            "Basic",
+            "Standard",
+            "Premium"
+          ]
+        }
+      }
+    },
+    "containerResources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cpu",
+        "memory"
+      ],
+      "properties": {
+        "cpu": {
+          "type": "number",
+          "multipleOf": 0.25,
+          "minimum": 0.25,
+          "maximum": 4
+        },
+        "memory": {
+          "type": "string",
+          "pattern": "^[0-9]+(\\.[0-9]+)?Gi$"
+        }
+      }
+    },
+    "replicas": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "minReplicas",
+        "maxReplicas"
+      ],
+      "properties": {
+        "minReplicas": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxReplicas": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    }
+  }
+}

@@ -1,3 +1,5 @@
+import { SizingEnvironment, sizingProfiles } from '../capacity.bicep'
+
 @export()
 @secure()
 type PushConfiguration = {
@@ -14,6 +16,7 @@ type PushConfiguration = {
   keyPem: string
 }
 
+param sizingEnvironment SizingEnvironment = 'dev'
 param location string
 param prefix string
 param environmentId string
@@ -47,6 +50,7 @@ param apns PushConfiguration?
 @secure()
 param scimToken string
 
+var sizing = sizingProfiles[sizingEnvironment]
 var image = '${registryServer}/${repository}@${imageDigest}'
 var pullIdentity = {
   type: 'UserAssigned'
@@ -154,10 +158,7 @@ resource migration 'Microsoft.App/jobs@2025-01-01' = {
               value: '/etc/ssl/certs/ca-certificates.crt'
             }
           ]
-          resources: {
-            cpu: json('0.25')
-            memory: '0.5Gi'
-          }
+          resources: sizing.migrationResources
         }
       ]
     }
@@ -195,10 +196,7 @@ resource api 'Microsoft.App/containerApps@2025-01-01' = if (deployApi) {
           image: image
           env: apiEnv
           volumeMounts: empty(entraClientPem) ? [] : [{ volumeName: 'entra-pem', mountPath: '/run/entra' }]
-          resources: {
-            cpu: json('0.5')
-            memory: '1Gi'
-          }
+          resources: sizing.apiResources
           probes: [
             {
               type: 'Liveness'
@@ -219,10 +217,7 @@ resource api 'Microsoft.App/containerApps@2025-01-01' = if (deployApi) {
           ]
         }
       ]
-      scale: {
-        minReplicas: 1
-        maxReplicas: 4
-      }
+      scale: sizing.httpScale
     }
   }
 }
@@ -252,16 +247,10 @@ resource worker 'Microsoft.App/containerApps@2025-01-01' = if (deployWorker) {
             { name: 'APNS_KEY_FILE', value: '/run/apns/key.p8' }
           ])
           volumeMounts: apns == null ? [] : [{ volumeName: 'apns-key', mountPath: '/run/apns' }]
-          resources: {
-            cpu: json('0.25')
-            memory: '0.5Gi'
-          }
+          resources: sizing.workerResources
         }
       ]
-      scale: {
-        minReplicas: 1
-        maxReplicas: 1
-      }
+      scale: sizing.workerScale
     }
   }
 }

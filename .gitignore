@@ -21,6 +21,7 @@ coverage/
 .pnpm-store/
 .pocket-local/
 /.local/
+params.local.json
 *.p8
 *.p12
 *.mobileprovision
@@ -43,6 +44,12 @@ credentials.json
 .azure/
 *.parameters.json
 infra/bicep/**/*.json
+infra/main.json
+infra/**/*.snapshot.json
+infra/modules/**/*.json
+/params/*.json
+!/params/*.example.json
+!/params/params.schema.json
 *.local.bicepparam
 google-services.json
 GoogleService-Info.plist

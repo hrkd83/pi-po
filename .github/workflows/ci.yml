@@ -61,8 +61,19 @@ jobs:
           az bicep build --file infra/bicep/pilot-download.bicep --outfile "$RUNNER_TEMP/pocket-pilot-download.json"
           az bicep build --file infra/bicep/pilot.bicep --outfile "$RUNNER_TEMP/pocket-pilot.json"
           az bicep build --file infra/bicep/main.bicep --outfile "$RUNNER_TEMP/pocket-template.json"
+          az bicep build --file infra/main.bicep --outfile "$RUNNER_TEMP/pipo-azd.json"
           az bicep build-params --file infra/bicep/environments/staging.bicepparam --outfile "$RUNNER_TEMP/pocket-staging.json"
           az bicep build-params --file infra/bicep/environments/prod.bicepparam --outfile "$RUNNER_TEMP/pocket-prod.json"
+      - name: Validate public deployment settings
+        shell: pwsh
+        run: |
+          foreach ($profileName in 'dev', 'stg', 'prod') {
+            ./scripts/deployment/validate-params.ps1 -ParamsFile "params/$profileName.example.json"
+          }
+      - name: Verify azd phases and capacity without deploying
+        run: |
+          export BICEP_CLI="$(command -v bicep || echo "${AZURE_CONFIG_DIR:-$HOME/.azure}/bin/bicep")"
+          node --test tests/azure-sizing.test.mjs
       - name: Build the deployment images
         run: docker compose build registration web gateway pocket
       - name: Smoke-test the gateway, web apps and API

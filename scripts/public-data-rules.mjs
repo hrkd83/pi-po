@@ -16,7 +16,9 @@ export function blockedPath(path) {
   }
   if (/^(?:credentials\.json|\.netrc|_netrc|google-services\.json|googleservice-info\.plist)$/.test(file) ||
       /\.(?:local\.bicepparam|parameters\.json|local\.json|tfstate(?:\.backup)?|log)$/.test(file) ||
-      (name.startsWith("infra/bicep/") && file.endsWith(".json"))) {
+      (/^infra\/(?:bicep|modules)\//.test(name) && file.endsWith(".json")) ||
+      name === "infra/main.json" || (name.startsWith("infra/") && file.endsWith(".snapshot.json")) ||
+      (name.startsWith("params/") && file.endsWith(".json") && name !== "params/params.schema.json" && !file.endsWith(".example.json"))) {
     return "environment-artifact";
   }
 }
@@ -119,7 +121,7 @@ export function checkText(text, path = "") {
     const rules = new Set();
     for (const [rule, pattern] of markers) if (pattern.test(line)) rules.add(rule);
     for (const [value] of line.matchAll(guid)) {
-      if (syntheticGuid.test(value) || (path === "infra/bicep/modules/platform.bicep" && value.toLowerCase() === acrPullId)) continue;
+      if (syntheticGuid.test(value) || (["infra/modules/services/platform.bicep", "infra/bicep/modules/platform.bicep"].includes(path) && value.toLowerCase() === acrPullId)) continue;
       rules.add("cloud-identifier");
     }
     for (const m of line.matchAll(email)) {
@@ -128,7 +130,7 @@ export function checkText(text, path = "") {
     }
     for (const m of line.matchAll(credentialUrl)) if (riskyUrl(m, path)) rules.add("credential-url");
     for (const [host] of line.matchAll(azureHost)) {
-      if (path === "infra/bicep/modules/network.bicep" && host === ["private", "postgres", "database", "azure", "com"].join(".")) continue;
+      if (["infra/modules/network/network.bicep", "infra/bicep/modules/network.bicep"].includes(path) && host === ["private", "postgres", "database", "azure", "com"].join(".")) continue;
       rules.add("azure-resource-host");
     }
     for (const [, team] of line.matchAll(appleAppId)) {

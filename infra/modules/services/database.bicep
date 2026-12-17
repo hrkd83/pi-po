@@ -8,6 +8,7 @@ param administratorPassword string
 param skuName string
 @allowed(['Burstable', 'GeneralPurpose', 'MemoryOptimized'])
 param skuTier string
+param storageSizeGB int = 32
 @minValue(7)
 @maxValue(35)
 param backupRetentionDays int
@@ -33,7 +34,7 @@ resource server 'Microsoft.DBforPostgreSQL/flexibleServers@2025-08-01' = {
       publicNetworkAccess: 'Disabled'
     }
     storage: {
-      storageSizeGB: 32
+      storageSizeGB: storageSizeGB
     }
     backup: {
       backupRetentionDays: backupRetentionDays
