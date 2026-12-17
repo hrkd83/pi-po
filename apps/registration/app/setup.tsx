@@ -449,7 +449,7 @@ function SetupContent({
     <RegistrationCard step={0}>
       <h2>会社PCで本人確認</h2>
       <p>
-        pi-po（ピーポ）をインストールしたスマホをご用意のうえ、会社のアカウントでサインインしてください。
+        pi-po（ピポ）をインストールしたスマホをご用意のうえ、会社のアカウントでサインインしてください。
       </p>
       {failure && (
         <p role="alert" className="form-error">

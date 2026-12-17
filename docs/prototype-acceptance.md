@@ -1,4 +1,4 @@
-# pi-po（ピーポ）実用試作の受け入れシナリオ
+# pi-po（ピポ）実用試作の受け入れシナリオ
 
 [初版仕様](mvp-spec.md)・[構成資料](pocket-architecture.html)・[Azureの配備手順](../infra/bicep/README.md)
 
