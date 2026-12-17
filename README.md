@@ -49,9 +49,11 @@ ComposeはAlembicの移行処理を完了してからAPIとワーカーを起動
 
 ## Azureへの導入
 
-Azure Container Appsのゲートウェイに割り当てられたHTTPSホストを使います。公開ホストが決まったらEntraのWebアプリに初回登録の戻り先を設定し、APIの起動後にSCIMで検証用アカウントを同期してから、パスキー登録を確認します。環境固有の設定値と検証記録は `.local/` に保存します。[Azureへの配備手順](docs/setup/README.md)・[Microsoft Entra IDの設定](docs/setup/03-entra.md)
+最初に Azure パブリック DNS ゾーンと dev の公開ホスト名を用意します。ゲートウェイの配備後、Azure DNS の CNAME・TXT と Container Apps のマネージド証明書を設定します。同じ HTTPS ホストを Entra の戻り先、SCIM、パスキー、モバイルアプリに使います。環境固有の値と検証記録は `.local/` に保存します。[公開 DNS の準備](docs/setup/00-public-dns.md)・[全体の構築手順](docs/setup/README.md)
 
-既存のBicepテンプレートの入力とiPhoneの検証記録は、[Azureの配備資材](infra/bicep/README.md)にまとめています。
+`infra/cloudflare/` はローカルで iPhone を検証するためのトンネル設定例などを置く場所です。Azure 配備では Azure DNS と Container Apps の標準 ingress を使います。
+
+Azure Developer CLI（`azd`）で配備します。最初の dev では、配備先とイメージを `.local/dev/params.local.json` に記入します。SKU・CPU・メモリ・レプリカ数には環境ごとの標準値を使います。dev は公開ゲートウェイから内部Web・API、ワーカーまで各1レプリカ以上です。[dev の入力例](params/dev.example.json)・[環境別の標準サイズ](infra/config/capacity/)・[構築手順の第1章](docs/setup/01-prerequisites.md)
 
 このリポジトリのGitHub Actionsはビルドと検証のみを行います。Azureへのデプロイ、端末への配布、実際のPush送信は行いません。
 
@@ -87,7 +89,11 @@ pnpm test:smoke
 
 Webの成果物は `pnpm --filter @pocket/registration build` と `pnpm --filter @pocket/web build` で個別に生成できます。稼働中のローカル環境で社員登録Webだけを更新する場合は `docker compose up --build --no-deps -d --wait registration` を使います。管理Webの対象サービスは `web` です。
 
-## BicepでAzure基盤を新規作成する場合
+## Azure に配備する
+
+構築には `azd up` を使います。`.local/<環境名>/params.local.json` の `phase` を切り替え、各段階で同じコマンドを実行します。[構築手順](docs/setup/README.md)・[infra の構成](infra/README.md)
+
+### 従来の Bicep を直接適用する場合
 
 `infra/bicep/main.bicep` はVNet、プライベート接続のPostgreSQL Flexible Server、Container Apps環境、ACR、Key Vault、Log Analyticsを定義します。`infra/bicep/environments/` のパラメーター例を配備先に合わせて使います。ベース構築にはイメージが不要です。適用前に `what-if` を実行し、作成するリソースとパラメーターを確認します。
 

@@ -1,0 +1,21 @@
+{
+  "$schema": "./capacity.schema.json",
+  "$comment": "基盤を新設する場合の PostgreSQL Flexible Server の容量です。ストレージの共通値に環境別の SKU とコンピューティングレベルを組み合わせます。",
+  "common": {
+    "postgresStorageSizeGB": 32
+  },
+  "profiles": {
+    "dev": {
+      "postgresSku": "Standard_B1ms",
+      "postgresTier": "Burstable"
+    },
+    "stg": {
+      "postgresSku": "Standard_B1ms",
+      "postgresTier": "Burstable"
+    },
+    "prod": {
+      "postgresSku": "Standard_D2ds_v5",
+      "postgresTier": "GeneralPurpose"
+    }
+  }
+}

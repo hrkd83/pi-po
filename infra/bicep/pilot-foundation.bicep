@@ -10,7 +10,7 @@ param dbAdministratorPassword string
 
 var prefix = 'pocket-pilot'
 
-module network 'modules/network.bicep' = {
+module network '../modules/network/network.bicep' = {
   name: '${prefix}-network'
   params: {
     location: location
@@ -23,7 +23,7 @@ module network 'modules/network.bicep' = {
 
 // The shared database module creates a private PostgreSQL 17 server with 32 GiB.
 // Burstable B1ms runs without HA. The DNS link is ready when the network module completes.
-module database 'modules/database.bicep' = {
+module database '../modules/services/database.bicep' = {
   name: '${prefix}-database'
   params: {
     location: location

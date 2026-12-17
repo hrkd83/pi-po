@@ -1,3 +1,4 @@
+// Compatibility entry point for existing resources named pocket-staging.
 using '../main.bicep'
 
 var apnsKeyPem = readEnvironmentVariable('POCKET_APNS_KEY_PEM', '')
@@ -7,9 +8,6 @@ param location = 'japaneast'
 param addressSpace = '10.80.0.0/16'
 param containerSubnetPrefix = '10.80.0.0/24'
 param databaseSubnetPrefix = '10.80.1.0/26'
-param postgresSku = 'Standard_B1ms'
-param postgresTier = 'Burstable'
-param registrySku = 'Basic'
 param dbAdministratorPassword = readEnvironmentVariable('POCKET_DB_ADMIN_PASSWORD')
 param imageDigest = readEnvironmentVariable('POCKET_IMAGE_DIGEST', '')
 param deployApi = bool(readEnvironmentVariable('POCKET_DEPLOY_API', 'false'))

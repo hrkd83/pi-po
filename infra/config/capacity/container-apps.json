@@ -1,0 +1,22 @@
+{
+  "$schema": "./capacity.schema.json",
+  "$comment": "公開ゲートウェイ、登録Web、管理Web、APIは無通信時も各1レプリカを維持します。devは各2レプリカまで増やせます。ワーカーは1レプリカで常駐し、移行ジョブは手動で起動します。",
+  "common": {
+    "frontendResources": { "cpu": 0.25, "memory": "0.5Gi" },
+    "apiResources": { "cpu": 0.5, "memory": "1Gi" },
+    "workerResources": { "cpu": 0.25, "memory": "0.5Gi" },
+    "migrationResources": { "cpu": 0.25, "memory": "0.5Gi" },
+    "workerScale": { "minReplicas": 1, "maxReplicas": 1 }
+  },
+  "profiles": {
+    "dev": {
+      "httpScale": { "minReplicas": 1, "maxReplicas": 2 }
+    },
+    "stg": {
+      "httpScale": { "minReplicas": 1, "maxReplicas": 4 }
+    },
+    "prod": {
+      "httpScale": { "minReplicas": 1, "maxReplicas": 4 }
+    }
+  }
+}
