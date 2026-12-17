@@ -1,0 +1,77 @@
+map $args $legacy_enroll {
+    default 0;
+    "~(^|&)enroll(?:=|&|$)" 1;
+}
+
+server {
+    listen 8080;
+    server_tokens off;
+    absolute_redirect off;
+    client_max_body_size 512k;
+
+    # Keep OIDC callback credentials out of gateway request and error logs.
+    access_log off;
+    error_log /dev/stderr crit;
+
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;
+    set $api_upstream "${POCKET_API_UPSTREAM}";
+    set $registration_upstream "${POCKET_REGISTRATION_UPSTREAM}";
+    set $web_upstream "${POCKET_WEB_UPSTREAM}";
+
+    proxy_http_version 1.1;
+    proxy_set_header Host $proxy_host;
+    proxy_set_header Connection "";
+    proxy_redirect off;
+    proxy_hide_header Referrer-Policy;
+    proxy_hide_header X-Content-Type-Options;
+    proxy_hide_header X-Frame-Options;
+    add_header Referrer-Policy "no-referrer" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+
+    location = /_pocket/gateway-health {
+        return 200 'ok';
+    }
+
+    location = /setup {
+        return 307 /setup/$is_args$args;
+    }
+
+    location = /admin/register {
+        return 307 /setup/;
+    }
+
+    location = /admin/register/ {
+        return 307 /setup/;
+    }
+
+    location = /admin {
+        if ($legacy_enroll) { return 307 /setup/; }
+        return 307 /admin/$is_args$args;
+    }
+
+    location = /admin/ {
+        if ($legacy_enroll) { return 307 /setup/; }
+        proxy_pass http://$web_upstream;
+    }
+
+    location /admin/ {
+        proxy_pass http://$web_upstream;
+    }
+
+    location /pocket-web-assets/ {
+        proxy_pass http://$web_upstream;
+    }
+
+    location /setup/ {
+        proxy_pass http://$registration_upstream;
+    }
+
+    location /pocket-setup-assets/ {
+        proxy_pass http://$registration_upstream;
+    }
+
+    location / {
+        proxy_pass http://$api_upstream;
+    }
+}

@@ -1,0 +1,8 @@
+# Ingress for the locally managed pi-po test tunnel. No tunnel credentials here.
+# Use only with the isolated compose.iphone.yaml gateway, never the demo on :3000.
+ingress:
+  # Copy to .pocket-local/ and replace the example with your pilot hostname before use.
+  - hostname: pilot.example.com
+    path: '^/((setup|admin)(/|$)|pocket-(setup|web)-assets/|api/(session|logout|entra|auth|enrollment|admin|directory|alerts|groups|notifications)(/|$)|scim/v2(/|$)|\.well-known/apple-app-site-association$)'
+    service: http://127.0.0.1:3310
+  - service: http_status:404

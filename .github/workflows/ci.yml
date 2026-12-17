@@ -1,0 +1,96 @@
+name: pi-po CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: pocket_pilot_test
+          POSTGRES_PASSWORD: pocket-ci-ephemeral
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d pocket_pilot_test"
+          --health-interval 3s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: 0.11.21
+          enable-cache: true
+          cache-dependency-glob: apps/api/uv.lock
+      - name: Frontend dependencies
+        run: pnpm install --frozen-lockfile
+      - name: API verification
+        working-directory: apps/api
+        env:
+          POCKET_TEST_DATABASE_URL: postgresql://postgres:pocket-ci-ephemeral@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
+          POCKET_PILOT_TEST_DATABASE_URL: postgresql://postgres:pocket-ci-ephemeral@127.0.0.1:${{ job.services.postgres.ports[5432] }}/pocket_pilot_test
+        run: |
+          uv sync --locked
+          uv run --locked ruff check
+          uv run --locked pyright
+          uv run --locked pytest
+      - name: Frontend verification
+        run: |
+          pnpm api:check
+          pnpm lint
+          pnpm typecheck
+          pnpm --filter @pocket/mobile test
+      - name: Compile Azure IaC
+        env:
+          POCKET_DB_ADMIN_PASSWORD: CI-compile-only-Password-123!
+        run: |
+          az bicep build --file infra/bicep/pilot-foundation.bicep --outfile "$RUNNER_TEMP/pocket-pilot-foundation.json"
+          az bicep build --file infra/bicep/pilot-download.bicep --outfile "$RUNNER_TEMP/pocket-pilot-download.json"
+          az bicep build --file infra/bicep/pilot.bicep --outfile "$RUNNER_TEMP/pocket-pilot.json"
+          az bicep build --file infra/bicep/main.bicep --outfile "$RUNNER_TEMP/pocket-template.json"
+          az bicep build-params --file infra/bicep/environments/staging.bicepparam --outfile "$RUNNER_TEMP/pocket-staging.json"
+          az bicep build-params --file infra/bicep/environments/prod.bicepparam --outfile "$RUNNER_TEMP/pocket-prod.json"
+      - name: Build the deployment images
+        run: docker compose build registration web gateway pocket
+      - name: Smoke-test the gateway, web apps and API
+        env:
+          ENTRA_TENANT_ID: 00000000-0000-4000-8000-000000000010
+          SCIM_TOKEN: pocket-ci-ephemeral-scim-token
+          POCKET_TEST_SCIM_TOKEN: pocket-ci-ephemeral-scim-token
+        run: |
+          docker compose up --no-build -d --wait
+          pnpm test:smoke
+      - name: Recreate each web app independently
+        run: |
+          other_containers=(gateway pocket worker)
+          for web_app in registration web; do
+            other_web_app=registration
+            if [ "$web_app" = registration ]; then
+              other_web_app=web
+            fi
+            before="$(docker compose ps -q "${other_containers[@]}" "$other_web_app" | sort)"
+            docker compose up --no-build --no-deps --force-recreate -d --wait "$web_app"
+            after="$(docker compose ps -q "${other_containers[@]}" "$other_web_app" | sort)"
+            test "$before" = "$after"
+            curl --fail --retry 5 --retry-connrefused --silent --show-error -o /dev/null http://localhost:3000/setup/
+            curl --fail --retry 5 --retry-connrefused --silent --show-error -o /dev/null http://localhost:3000/admin/
+          done
+      - name: Container logs
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Stop containers
+        if: always()
+        run: docker compose down

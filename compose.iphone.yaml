@@ -1,0 +1,49 @@
+# Local test tenant only. Use with compose.yaml and a private .env.iphone.
+name: pocket-iphone
+
+services:
+  gateway:
+    image: pocket-iphone-gateway:local
+    ports: !override
+      - "127.0.0.1:3310:8080"
+  registration:
+    image: pocket-iphone-registration:local
+  web:
+    image: pocket-iphone-web:local
+  pocket:
+    build:
+      target: api-runtime
+    image: pocket-iphone-api:local
+    environment:
+      PUBLIC_ORIGIN: https://${POCKET_RP_DOMAIN:?Set the pilot hostname}
+      WEBAUTHN_RP_ID: ${POCKET_RP_DOMAIN:?Set the pilot hostname}
+      IOS_APP_IDS: ${APNS_TEAM_ID:?Set the Apple team ID}.${APNS_BUNDLE_ID:?Set the pilot bundle ID}
+      WEBAUTHN_ORIGINS: ""
+      DEMO_MODE: "false"
+      POCKET_MOBILE_PREVIEW: "false"
+      ENTRA_TENANT_ID: ${ENTRA_TENANT_ID:?Set the test directory tenant ID}
+      ENTRA_CLIENT_ID: ${ENTRA_CLIENT_ID:?Set the test app client ID}
+      ENTRA_CLIENT_SECRET: ""
+      ENTRA_CLIENT_PEM_FILE: /run/secrets/entra
+      APNS_ENABLED: ${APNS_ENABLED:-false}
+      APNS_ENVIRONMENT: ${APNS_ENVIRONMENT:-sandbox}
+      APNS_BUNDLE_ID: ${APNS_BUNDLE_ID:?Set the pilot bundle ID}
+      SCIM_TOKEN: ${SCIM_TOKEN:?Set a dedicated SCIM bearer token}
+    secrets: [entra]
+  migrate:
+    image: pocket-iphone-api:local
+  worker:
+    image: pocket-iphone-api:local
+    environment:
+      APNS_ENABLED: ${APNS_ENABLED:-false}
+      APNS_ENVIRONMENT: ${APNS_ENVIRONMENT:-sandbox}
+      APNS_BUNDLE_ID: ${APNS_BUNDLE_ID:?Set the pilot bundle ID}
+      APNS_KEY_ID: ${APNS_KEY_ID:-}
+      APNS_TEAM_ID: ${APNS_TEAM_ID:-}
+      APNS_KEY_FILE: /run/secrets/apns
+    secrets: [apns]
+secrets:
+  entra:
+    file: ./.pocket-local/entra.pem
+  apns:
+    file: ${APNS_KEY_PATH:-./infra/cloudflare/push-disabled}

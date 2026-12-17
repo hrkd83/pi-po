@@ -1,0 +1,17 @@
+appId: jp.pocket.emergency
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: demo-login-aoi
+- assertVisible: ITからのお知らせ
+- tapOn:
+    id: alert-00000000-0000-4000-8000-000000000001
+- assertVisible: 社内VPNに接続しづらい状況です
+- tapOn:
+    id: tab-groups
+- assertVisible: pi-po おためし連絡
+- tapOn:
+    id: group-00000000-0000-4000-8000-000000000002
+- assertVisible:
+    id: message-input

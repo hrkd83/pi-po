@@ -1,0 +1,18 @@
+.navLink,
+.noticeLink,
+.incidentLink,
+.detailLink {
+  text-decoration: none;
+}
+
+.detailLink {
+  display: block;
+}
+
+.formError {
+  display: block;
+}
+
+.suspendNote {
+  margin-top: 12px;
+}

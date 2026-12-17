@@ -1,0 +1,19 @@
+{
+  "name": "pocket",
+  "private": true,
+  "packageManager": "pnpm@11.6.0",
+  "scripts": {
+    "build": "pnpm --filter @pocket/mobile build:web && pnpm --filter @pocket/web build && pnpm --filter @pocket/registration build",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test:smoke": "node tests/smoke.mjs",
+    "api:generate": "node scripts/generate-api.mjs",
+    "lint": "eslint apps/mobile apps/web apps/registration packages",
+    "format": "prettier --write",
+    "api:check": "node scripts/generate-api.mjs --check"
+  },
+  "devDependencies": {
+    "eslint": "^10.0.0",
+    "prettier": "^3.8.0",
+    "typescript-eslint": "^8.50.0"
+  }
+}

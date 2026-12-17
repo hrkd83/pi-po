@@ -1,0 +1,1944 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <link rel="icon" type="image/svg+xml" href="brand/pi-po-icon.svg">
+  <title>pi-po（ピーポ）｜アーキテクチャ説明資料</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #10363D;
+      --muted: #526F73;
+      --accent: #00766B;
+      --pale: #DFF6EF;
+      --line: #DCE8E6;
+      --paper: #fff;
+      --back: #F4F8F7;
+      --night: var(--ink);
+      --night-sub: #CFF4E8;
+      --coral: #FF604E;
+      --accent-line: #C7E7DF;
+      --accent-ink: #00594F;
+      --incident-ink: #A63223;
+      --incident-bg: #FFF0EB;
+      --incident-line: #FFC6B6;
+      font-family: "Hiragino Sans", "Yu Gothic UI", Meiryo, system-ui, sans-serif;
+      font-size: 16px;
+      line-height: 1.55;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    h1, h2, h3, p, ol, ul, figure, dl, dd { margin: 0; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--back); color: var(--ink); overflow-wrap: anywhere; }
+    button { font: inherit; color: inherit; }
+    a { color: inherit; }
+    img { display: block; max-width: 100%; }
+    code { font: .93em ui-monospace, "SF Mono", Menlo, monospace; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+
+    .deck { width: min(100%, 1470px); padding: 17px 26px 15px; margin-inline: auto; }
+    .masthead, .brand, .chapters, .controls { display: flex; align-items: center; }
+    .masthead { justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+    .brand { flex: 0 0 auto; gap: 10px; }
+    .brand h1 img { width: 83px; height: auto; }
+    .brand p { color: var(--muted); font-size: .64rem; line-height: 1.36; }
+    .chapters { justify-content: center; }
+    .chapter {
+      display: grid; place-items: center; min-height: 40px; padding: 5px 2px; border-bottom: 2px solid transparent;
+      color: var(--muted); font-size: .76rem; font-weight: 600; text-align: center; text-decoration: none;
+    }
+    .chapter:hover, .chapter[aria-current="page"] { color: var(--accent); }
+    .chapter[aria-current="page"] { border-color: currentColor; }
+    .control, .print-button, .zoom-close {
+      display: inline-flex; flex-shrink: 0; justify-content: center; align-items: center; gap: 7px; min-height: 38px;
+      padding: 5px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--paper);
+      color: var(--ink); font-size: .75rem; font-weight: 600; cursor: pointer;
+    }
+    .control:hover:not(:disabled), .print-button:hover, .zoom-close:hover { border-color: var(--accent); color: var(--accent); }
+    .control-next { border-color: var(--ink); background: var(--ink); color: white; }
+    .control-next:hover:not(:disabled) { background: var(--accent); color: white; }
+    .control:disabled { opacity: .43; cursor: default; }
+    .controls { justify-content: flex-end; gap: 8px; margin-top: 12px; }
+    .page-count { margin-right: auto; color: var(--muted); font: 550 .8rem/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+
+    .slide {
+      display: flex; flex-direction: column; justify-content: center; min-height: min(675px, calc(100svh - 137px));
+      padding: clamp(27px, 3.4vw, 54px); border: 1px solid var(--line); border-radius: 14px;
+      background: var(--paper); box-shadow: 0 9px 32px #10363D0B;
+    }
+    .slide + .slide { margin-top: 16px; }
+    .slide[hidden] + .slide { margin-top: 0; }
+    .slide-header { margin-bottom: clamp(16px, 2vw, 26px); }
+    .slide-header h2 {
+      display: flex; align-items: center; gap: 8px; margin-bottom: 6px; color: var(--accent);
+      font-size: .8rem; font-weight: 650; letter-spacing: .035em;
+    }
+    .slide-header h2::before {
+      content: ""; flex: 0 0 auto; width: 4px; height: 9px; margin: 4px 8px 0 0;
+      border-radius: 6px; background: var(--coral); box-shadow: 7px -3px var(--coral); transform: rotate(-12deg);
+    }
+    .slide-header h2:focus { outline: 0; }
+    .headline {
+      font-size: clamp(1.85rem, 3.7vw, 3.35rem); font-weight: 640; line-height: 1.22; letter-spacing: -.055em;
+      text-wrap: balance;
+    }
+    .headline em { color: var(--accent); font-style: normal; }
+    .summary { margin-top: 8px; color: var(--muted); font-size: .93rem; line-height: 1.65; }
+    .section-label { font-size: 1rem; font-weight: 650; }
+    .hint { color: var(--muted); font-size: .76rem; }
+    .facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 16px; padding-top: 11px; border-top: 1px solid var(--line); }
+    .facts dt { color: var(--muted); font-size: .73rem; font-weight: 650; }
+    .facts dd { margin-top: 4px; color: var(--ink); font-size: .79rem; line-height: 1.54; }
+
+    .story-grid { display: grid; grid-template: 'journeys screens' / minmax(0, 1.38fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
+    .auth-journeys { grid-area: journeys; display: grid; gap: 10px; align-content: center; }
+    .journey { --route: var(--accent); padding: 14px 18px 16px; border: 1px solid var(--accent-line); border-radius: 11px; background: var(--pale); }
+    .journey header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1px 12px; margin-bottom: 11px; }
+    .journey .phase { color: var(--accent); font-size: .72rem; font-weight: 650; }
+    .journey-dark {
+      --route: #8EE2C8; border-color: var(--night); color: white;
+      background: radial-gradient(ellipse at 95% 0, #105755 0%, transparent 70%), var(--night);
+    }
+    .journey-dark .phase { color: var(--night-sub); }
+    .journey-flow {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px;
+      padding: 0; list-style: none;
+    }
+    .journey-flow li { position: relative; min-width: 0; }
+    .stage-icon {
+      display: grid; place-items: center; position: relative; width: 34px; height: 34px; margin-bottom: 6px;
+      border: 1px solid var(--accent-line); border-radius: 8px; background: white; color: var(--accent);
+    }
+    .journey-dark .stage-icon { border-color: #598C87; color: #E9FCF5; background: #225551; }
+    .stage-icon::before, .stage-icon::after { content: ""; position: absolute; }
+    .stage-icon.pc::before { width: 17px; height: 12px; margin-top: -3px; border: 1.5px solid; border-radius: 2px; }
+    .stage-icon.pc::after { width: 9px; height: 1.5px; margin-top: 14px; border-radius: 2px; background: currentColor; }
+    .stage-icon.qr::before { width: 16px; height: 16px; background: conic-gradient(currentColor 25%, transparent 0 50%, currentColor 0 75%, transparent 0) 0 0 / 8px 8px; }
+    .stage-icon.qr::after { top: 13px; left: 13px; width: 6px; height: 6px; border: 1px solid #8EE2C8; background: var(--accent); }
+    .stage-icon.qr { border-color: var(--accent); background: var(--accent); color: white; }
+    .stage-icon.check::before { width: 15px; height: 15px; border: 1.5px solid; border-radius: 50%; }
+    .stage-icon.check::after { width: 7px; height: 4px; margin-top: -2px; border: solid; border-width: 0 0 1.5px 1.5px; transform: rotate(-45deg); }
+    .stage-icon.key::before { width: 8px; height: 8px; margin-left: -6px; border: 1.5px solid; border-radius: 50%; }
+    .stage-icon.key::after { width: 8px; height: 5px; margin: 3px 0 0 8px; border: solid; border-width: 1.5px 1.5px 0 0; }
+    .stage-icon.server::before { width: 15px; height: 14px; border: 1.5px solid; border-radius: 2px; }
+    .stage-icon.server::after { width: 9px; height: 4px; border: solid; border-width: 1.5px 0; }
+    .stage-icon.bubble::before { width: 16px; height: 12px; margin-top: -2px; border: 1.5px solid; border-radius: 4px; }
+    .stage-icon.bubble::after { width: 4px; height: 5px; margin-top: 10px; margin-left: -5px; border-left: 1.5px solid; background: inherit; transform: skewY(-35deg); }
+    .journey-flow > li:not(:last-child)::before {
+      content: ""; position: absolute; left: 42px; right: -7px; top: 16px; border-top: 1.5px solid var(--route);
+    }
+    .journey-flow > li:not(:last-child)::after {
+      content: ""; position: absolute; top: 13px; right: -6px; width: 7px; height: 7px;
+      border: solid var(--route); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg);
+    }
+    .stage-label, .stage-title, .stage-note { display: block; }
+    .stage-label { font-size: .71rem; font-weight: 600; line-height: 1.4; color: var(--muted); }
+    .stage-title { margin-top: 2px; font-size: .97rem; font-weight: 650; line-height: 1.4; }
+    .stage-note { margin-top: 4px; font-size: .76rem; color: var(--muted); line-height: 1.42; }
+    .journey-dark .stage-note, .journey-dark .stage-label { color: var(--night-sub); }
+
+    .screen-stage {
+      grid-area: screens; display: grid; place-items: center; align-content: center;
+      min-width: 0; padding: 12px 8px 9px; border: 1px solid var(--line); border-radius: 11px;
+      background: radial-gradient(ellipse at 50% 30%, var(--night-sub), transparent 70%), var(--back);
+    }
+    .device-pair { display: flex; align-items: end; justify-content: center; gap: clamp(9px, 1.5vw, 20px); width: 100%; }
+    .device-preview { display: flex; flex-direction: column; align-items: center; min-width: 0; gap: 5px; width: min(44%, 144px); }
+    .device-preview.primary { width: min(49%, 162px); }
+    .device-button {
+      display: block; width: 100%; border: 0; border-radius: 14px; padding: 4px; cursor: zoom-in;
+      background: #103137; box-shadow: 0 9px 17px #10363D25;
+    }
+
+    .device-label { color: var(--ink); font-size: .72rem; font-weight: 650; text-align: center; }
+    .screen-stage figcaption { margin-top: 5px; color: var(--muted); font-size: .67rem; text-align: center; }
+    .mobile-stack { grid-template-columns: 1.05fr .86fr 1.35fr; }
+
+    .editorial-flow { display: grid; grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr); gap: 18px; }
+    .publish-card { display: flex; flex-direction: column; justify-content: center; border: 1px solid var(--line); border-radius: 11px; padding: 17px; background: var(--back); }
+    .publish-flow {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 12px; gap: 20px; padding: 0; list-style: none;
+    }
+    .publish-flow li {
+      position: relative; min-width: 0; padding: 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper);
+    }
+    .publish-flow li:last-child { border-color: var(--accent-line); background: var(--pale); }
+    .publish-flow li:not(:last-child)::after {
+      content: "→"; position: absolute; top: 50%; left: 100%; width: 20px; color: var(--accent);
+      text-align: center; font-weight: 700; transform: translateY(-50%);
+    }
+    .reading-loop {
+      display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 7px 12px;
+      margin-top: 12px; padding: 9px 11px; border-radius: 7px; color: white; background: var(--night);
+      font-size: .76rem;
+    }
+    .reading-loop strong { color: var(--night-sub); }
+    .reading-loop span { color: #E9FCF5; }
+    .admin-callout { margin-top: 13px; padding-left: 9px; border-left: 2px solid var(--accent); }
+    .admin-callout strong { display: block; margin-bottom: 2px; font-size: .84rem; font-weight: 650; }
+    .admin-view {
+      display: grid; grid-template-columns: minmax(0, 1fr) minmax(104px, .8fr); align-items: center; gap: 11px;
+      padding: 14px; border: 1px solid var(--accent-line); border-radius: 11px; background: var(--pale);
+    }
+    .admin-view .device-preview { width: min(100%, 136px); justify-self: end; }
+    .admin-view h3 { font-size: clamp(.99rem, 1.6vw, 1.36rem); font-weight: 650; line-height: 1.4; }
+    .admin-view p, .admin-view .media-caption { margin-top: 7px; }
+    .admin-view .media-caption { color: var(--muted); font-size: .67rem; }
+    .admin-stack dd { max-width: 37em; }
+
+    .image-dialog {
+      inset: 0; max-width: calc(100vw - 22px); max-height: calc(100dvh - 20px); margin: auto;
+      padding: 9px 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: white;
+    }
+    .image-dialog::backdrop { background: #0C2E34C9; }
+    .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 8px; font-size: .81rem; }
+
+:is(#api, #infra) .sys-node {
+  min-width: 0;
+  min-height: 92px;
+  padding: 12px 13px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+}
+:is(#api, #infra) .sys-node strong,
+:is(#api, #infra) .sys-push-nodes strong { color: var(--ink); font-size: .94rem; line-height: 1.38; }
+:is(#api, #infra) .sys-node span,
+:is(#api, #infra) .sys-push-nodes li > span { color: var(--muted); font-size: .73rem; line-height: 1.45; }
+:is(#api, #infra) .sys-node-api { border-color: var(--accent-line); background: var(--pale); }
+:is(#api, #infra) .sys-node-api strong { color: var(--accent); }
+:is(#api, #infra) .sys-arrow {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 1.5px;
+  background: currentColor;
+  color: var(--accent);
+}
+:is(#api, #infra) .sys-arrow::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 1px;
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 1.5px 1.5px 0 0;
+  transform: translateY(-50%) rotate(45deg);
+}
+#api .sys-api-map {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(160px, .30fr);
+  grid-template-rows: repeat(2, minmax(102px, auto));
+  gap: 12px 0;
+  min-width: 0;
+}
+#api .sys-lane {
+  grid-column: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.02fr) minmax(0, 1.25fr) 25px minmax(0, 1.27fr) 22px;
+  align-items: center;
+  gap: 0 8px;
+  padding: 11px 0 11px 15px;
+  border-radius: 13px 0 0 13px;
+  background: var(--back);
+  min-width: 0;
+}
+#api .sys-verify { background: var(--pale); }
+#api .sys-verify .sys-node-api { background: var(--accent); border-color: var(--accent); }
+#api .sys-verify .sys-node-api :is(strong, span) { color: #fff; }
+#api .sys-lane-copy h3 { font-size: .93rem; font-weight: 760; line-height: 1.45; color: var(--ink); }
+#api .sys-lane-copy p { color: var(--muted); font-size: .7rem; margin-top: 5px; line-height: 1.45; }
+#api .sys-verify .sys-lane-copy p { font-weight: 700; color: var(--accent); }
+#api .sys-api-db {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 16px 8px;
+  border: 1px solid var(--accent-line);
+  border-radius: 13px;
+  background: var(--pale);
+  text-align: center;
+}
+#api .sys-api-db h3 { font: 750 1.07rem/1.3 system-ui, sans-serif; color: var(--ink); }
+#api .sys-api-db p { margin-top: 6px; color: var(--muted); font-size: .72rem; line-height: 1.5; }
+#api .sys-mobile-link { display: none; }
+#api .sys-db-glyph {
+  position: relative;
+  width: 27px;
+  height: 26px;
+  margin-bottom: 9px;
+  border: 2px solid var(--accent);
+  border-radius: 50% / 24%;
+}
+#api .sys-db-glyph::before,
+#api .sys-db-glyph::after { content: ""; position: absolute; inset: -2px -2px auto; height: 12px; border: 2px solid var(--accent); border-radius: 50%; }
+#api .sys-db-glyph::after { top: 6px; border-color: transparent transparent var(--accent); }
+#api .sys-caption { margin-top: 11px; color: var(--muted); font-size: .77rem; line-height: 1.6; }
+:is(#api, #infra) .sys-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 19px;
+  padding-top: 11px;
+  border-top: 1px solid var(--line);
+}
+:is(#api, #infra) .sys-facts dt { color: var(--accent); font-size: .73rem; font-weight: 740; line-height: 1.35; }
+:is(#api, #infra) .sys-facts dd { margin-top: 4px; color: var(--muted); font-size: .78rem; line-height: 1.55; }
+#infra .sys-infra-grid { display: grid; grid-template-columns: minmax(0, 2.45fr) minmax(0, 1fr); gap: 20px; }
+#infra .sys-infra-main { display: grid; grid-template-columns: minmax(0, .83fr) 72px minmax(0, 2fr); align-items: center; gap: 7px; }
+#infra .sys-client { background: var(--back); }
+#infra .sys-ingress { display: grid; gap: 7px; min-width: 0; text-align: center; color: var(--accent); font-weight: 730; font-size: .69rem; }
+#infra .sys-cloud { min-width: 0; padding: 9px; border: 1px solid var(--accent-line); border-radius: 12px; background: var(--pale); }
+#infra .sys-cloud h3 { margin-bottom: 6px; color: var(--accent); font: 750 .81rem/1.35 system-ui, sans-serif; }
+#infra .sys-cloud-nodes { display: grid; grid-template-columns: minmax(0, 1fr) 25px minmax(0, 1fr); gap: 6px; align-items: center; }
+#infra .sys-cloud .sys-node { min-height: 78px; padding: 8px; }
+#infra .sys-cloud .sys-node-api { background: var(--accent); border-color: var(--accent); }
+#infra .sys-cloud .sys-node-api :is(strong, span) { color: #fff; }
+#infra .sys-web-targets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 6px; }
+#infra .sys-web-targets .sys-node { min-height: 0; }
+#infra .sys-web-targets .sys-node strong { font-size: .81rem; }
+#infra .sys-node-data { background: #fff; }
+#infra .sys-push { margin-top: 12px; padding: 9px 11px 11px; border: 1px solid var(--line); border-radius: 11px; }
+#infra .sys-push h3 { color: var(--muted); font-size: .76rem; line-height: 1.35; margin-bottom: 6px; }
+#infra .sys-push-nodes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding: 0; list-style: none; }
+#infra .sys-push-nodes li { position: relative; display: flex; flex-direction: column; gap: 3px; padding: 6px 7px; border-radius: 7px; background: var(--back); }
+#infra .sys-push-nodes li:not(:last-child)::after {
+  content: "→"; position: absolute; inset: 50% auto auto 100%; width: 16px;
+  transform: translateY(-50%); color: var(--accent); text-align: center; font: 700 .9rem/1 system-ui, sans-serif;
+}
+#infra .sys-repo { align-self: stretch; min-width: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 11px; background: var(--back); }
+#infra .sys-repo h3 { color: var(--ink); font-size: .88rem; line-height: 1.35; }
+#infra .sys-repo dl { margin-top: 8px; }
+#infra .sys-repo dl > div { padding: 6px 0; border-bottom: 1px solid var(--line); }
+#infra .sys-repo dt { color: var(--accent); font-size: .75rem; font-weight: 740; line-height: 1.35; }
+#infra .sys-repo dd,
+#infra .sys-repo p { color: var(--muted); font-size: .72rem; line-height: 1.45; }
+#infra .sys-repo dd { margin-top: 2px; }
+#infra .sys-repo p { margin-top: 7px; }
+@media screen and (max-width: 895px) {
+  #infra .sys-infra-grid { grid-template-columns: 1fr; gap: 11px; }
+  #infra .sys-repo dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  #infra .sys-repo dl > div { padding: 0; border: 0; }
+}
+@media screen and (max-width: 650px) {
+  #api .sys-api-map { grid-template-columns: 1fr; grid-template-rows: auto; gap: 9px; }
+  #api .sys-lane { padding: 10px 10px 8px; grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1.16fr); gap: 7px 6px; border-radius: 11px; }
+  #api .sys-lane-copy { grid-column: 1 / -1; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 7px; }
+  #api .sys-lane-copy p { margin-top: 0; }
+  #api .sys-lane > .sys-arrow:last-child { display: none; }
+  #api .sys-api-db { grid-column: 1; grid-row: auto; padding: 9px 10px; border-radius: 11px; }
+  #api .sys-db-glyph { margin-bottom: 5px; }
+  #api .sys-mobile-link { display: block; margin: 0 0 8px; color: var(--accent); font-size: .72rem; font-weight: 650; }
+  :is(#api, #infra) .sys-node { min-height: 69px; padding: 8px; }
+  :is(#api, #infra) .sys-facts { grid-template-columns: 1fr; gap: 8px; }
+  #infra .sys-infra-main { grid-template-columns: 1fr; gap: 5px; }
+  #infra .sys-client { min-height: 0; text-align: center; }
+  #infra .sys-infra-main > .sys-ingress { display: flex; flex-direction: column; align-items: center; gap: 0; }
+  #infra .sys-infra-main > .sys-ingress .sys-arrow { width: 11px; transform: rotate(90deg); margin: 4px 0; }
+}
+@media screen and (max-width: 430px) {
+  #infra .sys-push-nodes { gap: 10px; }
+  #infra .sys-push-nodes li { padding-inline: 5px; }
+  #infra .sys-push-nodes li strong { font-size: .82rem; }
+  #infra .sys-push-nodes li:not(:last-child)::after { width: 10px; }
+  #infra .sys-repo dl { grid-template-columns: 1fr; }
+  #infra .sys-repo dl > div + div { border-top: 1px solid var(--line); padding-top: 5px; }
+}
+@media print {
+  #api .sys-api-map { grid-template-rows: repeat(2, minmax(88px, auto)); gap: 8px 0; }
+  #api .sys-lane { padding-block: 8px; }
+  :is(#api, #infra) .sys-node { min-height: 74px; }
+  :is(#api, #infra) .sys-facts { margin-top: 15px; }
+}
+#deploy .deploy-flow {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  color: var(--ink);
+}
+
+#deploy .deploy-lane {
+  display: grid;
+  grid-template-columns: minmax(10.5rem, .19fr) minmax(0, 1fr);
+  align-items: stretch;
+}
+
+#deploy .deploy-lane + .deploy-lane {
+  border-top: 1px solid var(--line);
+}
+
+#deploy .deploy-lane-label {
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  padding: clamp(14px, 1.65vw, 22px);
+  color: #fff;
+  background: var(--accent);
+}
+
+#deploy .deploy-lane-mobile .deploy-lane-label {
+  color: var(--ink);
+  background: var(--pale);
+}
+
+#deploy .deploy-lane-label h3 {
+  margin: 0;
+  font-size: clamp(.96rem, 1.4vw, 1.16rem);
+  font-weight: 750;
+  line-height: 1.3;
+}
+
+#deploy .deploy-lane-label p {
+  margin: 0;
+  font-size: .72rem;
+  line-height: 1.35;
+}
+
+#deploy .deploy-lane-mobile .deploy-lane-label p {
+  color: var(--muted);
+}
+
+#deploy .deploy-steps {
+  --step-gap: clamp(15px, 2vw, 28px);
+  --step-line: #90BDB5;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: var(--step-gap);
+  margin: 0;
+  padding: clamp(17px, 2.1vw, 26px) clamp(17px, 2.4vw, 30px);
+  list-style: none;
+}
+
+#deploy .deploy-steps-mobile {
+  --step-line: #90BDB5;
+  grid-template-columns: 1.32fr 1.3fr 1fr;
+  background: var(--back);
+}
+
+#deploy .deploy-steps > li {
+  position: relative;
+  min-width: 0;
+  padding-top: 21px;
+}
+
+#deploy .deploy-steps > li::before {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: #fff;
+  content: "";
+}
+
+#deploy .deploy-steps > li:last-child::before {
+  background: var(--accent);
+}
+
+#deploy .deploy-steps > li:not(:last-child)::after {
+  position: absolute;
+  top: 4px;
+  left: 17px;
+  width: calc(100% + var(--step-gap) - 26px);
+  height: 5px;
+  background: linear-gradient(var(--step-line), var(--step-line)) 0 2px / 100% 1px no-repeat,
+              linear-gradient(45deg, transparent 46%, var(--step-line) 47% 57%, transparent 58%) right top / 4px 3px no-repeat,
+              linear-gradient(-45deg, transparent 46%, var(--step-line) 47% 57%, transparent 58%) right bottom / 4px 3px no-repeat;
+  content: "";
+}
+
+#deploy .deploy-steps strong {
+  display: block;
+  margin-bottom: 5px;
+  font-size: clamp(.94rem, 1.37vw, 1.19rem);
+  font-weight: 750;
+  line-height: 1.32;
+}
+
+#deploy .deploy-steps li:last-child strong {
+  color: var(--accent);
+}
+
+#deploy .deploy-steps p {
+  margin: 0;
+  color: var(--muted);
+  font-size: clamp(.74rem, 1.15vw, .88rem);
+  line-height: 1.48;
+  overflow-wrap: anywhere;
+}
+
+#deploy .deploy-notes {
+  display: grid;
+  grid-template-columns: 1fr .95fr 1.2fr;
+  gap: clamp(12px, 2vw, 26px);
+  margin: clamp(18px, 2.6vw, 32px) 0 0;
+}
+
+#deploy .deploy-notes > div {
+  padding-left: 12px;
+  border-left: 2px solid var(--accent-line);
+}
+
+#deploy .deploy-notes dt {
+  margin: 0 0 3px;
+  color: var(--ink);
+  font-size: .86rem;
+  font-weight: 750;
+  line-height: 1.35;
+}
+
+#deploy .deploy-notes dd {
+  margin: 0;
+  color: var(--muted);
+  font-size: clamp(.77rem, 1.12vw, .87rem);
+  line-height: 1.5;
+}
+
+@media screen and (max-width: 850px) {
+  #deploy .deploy-lane {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #deploy .deploy-lane-label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px 14px;
+    padding: 12px 17px;
+  }
+}
+
+@media screen and (max-width: 630px) {
+  #deploy .deploy-steps {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-flow: row;
+    gap: 13px;
+    padding: 16px;
+  }
+
+  #deploy .deploy-steps > li {
+    padding: 0 0 0 22px;
+  }
+
+  #deploy .deploy-steps > li::before {
+    top: 4px;
+  }
+
+  #deploy .deploy-steps > li:not(:last-child)::after {
+    top: 18px;
+    bottom: -12px;
+    left: 4px;
+    width: 5px;
+    height: auto;
+    background: linear-gradient(var(--step-line), var(--step-line)) left center / 1px 100% no-repeat;
+  }
+
+  #deploy .deploy-steps p {
+    font-size: .82rem;
+  }
+
+  #deploy .deploy-notes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media print {
+  #deploy .deploy-flow {
+    break-inside: avoid;
+  }
+
+  #deploy .deploy-lane-label {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  #deploy .deploy-steps {
+    --step-gap: 14px;
+    padding: 16px 17px;
+  }
+
+  #deploy .deploy-notes {
+    margin-top: 19px;
+  }
+}
+    @media screen and (max-width: 980px) {
+      .deck { padding-inline: 17px; }
+      .slide { padding-inline: 24px; }
+      .story-grid { gap: 12px; }
+      .journey { padding-inline: 12px; }
+      .editorial-flow { gap: 12px; }
+      .admin-view { padding-inline: 10px; }
+    }
+    @media screen and (max-width: 760px) {
+      .slide { min-height: 0; }
+      .story-grid { grid-template: 'screens' 'journeys' / minmax(0, 1fr); }
+      .editorial-flow { grid-template-columns: 1fr; }
+      .screen-stage { padding-block: 13px; }
+      .device-preview { width: min(41%, 156px); }
+      .device-preview.primary { width: min(43%, 173px); }
+      .admin-view { grid-template-columns: minmax(0, 1fr) minmax(108px, .65fr); padding-inline: 15px; }
+      .facts { gap: 12px; }
+    }
+    @media screen and (max-width: 610px) {
+      .deck { padding: 8px 10px 14px; }
+      .masthead { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; margin: 0 2px 8px; }
+      .brand { padding-block: 4px; }
+      .print-button { grid-column: 2; grid-row: 1; min-height: 35px; }
+      .slide { padding: 20px 15px; }
+      .slide-header { margin-bottom: 15px; }
+      .headline { font-size: clamp(1.65rem, 6.2vw, 2.28rem); text-wrap: initial; }
+      .summary { font-size: .82rem; }
+      .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .facts dd { font-size: .76rem; }
+      .mobile-stack > div:last-child, .admin-stack > div:last-child { grid-column: 1 / -1; }
+    }
+    @media screen and (max-width: 430px) {
+      .journey-flow { grid-template-columns: minmax(0, 1fr); gap: 11px; }
+      .journey-flow > li { padding-left: 45px; min-height: 54px; }
+      .journey-flow .stage-icon { position: absolute; inset: 0 auto auto 0; }
+      .journey-flow > li:not(:last-child)::before { top: 39px; bottom: -5px; left: 16px; right: auto; border-top: 0; border-left: 1.5px solid var(--route); }
+      .journey-flow > li:not(:last-child)::after { top: auto; bottom: -5px; left: 13px; right: auto; transform: rotate(135deg); }
+      .stage-title { font-size: .88rem; }
+      .stage-note { font-size: .73rem; }
+      .publish-flow { grid-template-columns: 1fr; gap: 12px; }
+      .publish-flow li:not(:last-child)::after { top: 100%; left: 12px; transform: rotate(90deg); }
+      .reading-loop { grid-template-columns: 1fr; gap: 2px; }
+    }
+    @page { size: A4 landscape; margin: 8mm; }
+    @media print {
+      body { background: white; }
+      .deck { width: auto; padding: 0; }
+      .masthead, .controls, .image-dialog, .zoom-instruction { display: none !important; }
+      .slide, .slide[hidden] {
+        display: block !important; min-height: 0; margin: 0 !important; padding: 13px 15px;
+        border: 0; border-radius: 0; box-shadow: none; break-after: page;
+        print-color-adjust: exact; -webkit-print-color-adjust: exact;
+      }
+      .slide:last-child { break-after: auto; }
+      .slide-header { margin-bottom: 17px; }
+      .headline { font-size: 2.25rem; }
+      .screen-stage { padding-block: 8px; }
+      .device-preview { width: min(44%, 127px); }
+      .device-preview.primary { width: min(49%, 141px); }
+      .admin-view .device-preview { width: min(100%, 120px); }
+      .facts { margin-top: 14px; }
+    }
+    .key-flows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .key-flow { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; }
+    .key-flow h3 { padding: 9px 14px; background: var(--pale); color: var(--accent-ink); font-size: .97rem; font-weight: 680; }
+    .key-flow-login h3 { background: var(--night); color: white; }
+    .key-steps { list-style: none; counter-reset: transfer; padding: 3px 14px; }
+    .key-steps > li {
+      counter-increment: transfer; position: relative; min-width: 0; padding: 7px 0 8px 30px;
+    }
+    .key-steps > li + li { border-top: 1px solid var(--line); }
+    .key-steps > li::before {
+      content: counter(transfer); display: grid; place-items: center; position: absolute; top: 9px; left: 0;
+      width: 21px; height: 21px; border: 1px solid var(--accent-line); border-radius: 50%;
+      color: var(--accent); font: 650 .68rem/1 system-ui, sans-serif;
+    }
+    .key-actors {
+      display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content;
+      grid-template-areas: "sender arrow receiver"; align-items: center; gap: 7px;
+    }
+    .key-from-api .key-actors { grid-template-areas: "receiver arrow sender"; }
+    .key-actor {
+      padding: 2px 7px; border-radius: 4px; background: var(--pale); color: var(--accent-ink);
+      font-size: .68rem; font-weight: 680; line-height: 1.35;
+    }
+    .key-actors .key-actor:first-child { grid-area: sender; }
+    .key-actors .key-actor:last-child { grid-area: receiver; }
+    .key-actor-api { background: var(--ink); color: white; }
+    .key-actor-pc { background: #E9F0EE; color: #364F53; }
+    .key-arrow { grid-area: arrow; display: flex; align-items: center; color: var(--accent); }
+    .key-arrow::before { content: ""; flex: 1; height: 1.5px; background: currentColor; }
+    .key-arrow::after { content: ""; border: solid transparent; border-width: 4px 0 4px 7px; border-left-color: currentColor; }
+    .key-from-api .key-arrow { transform: scaleX(-1); color: #225551; }
+    .key-payload { display: block; margin-top: 3px; font-size: .85rem; font-weight: 680; line-height: 1.45; }
+    .key-payload-note { margin-top: 1px; color: var(--muted); font-size: .75rem; line-height: 1.5; }
+    .key-notes { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 12px; }
+    .slide-sources { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; color: var(--muted); font-size: .67rem; }
+    .slide-sources a { text-underline-offset: 3px; }
+    .slide-sources a:hover { color: var(--accent); }
+
+    .passkey-threats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; }
+    .passkey-threat {
+      min-width: 0; padding: 15px 16px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--pale);
+    }
+    .threat-label {
+      display: inline-block; padding: 4px 8px; border-radius: 5px; background: var(--paper);
+      color: var(--muted); font-size: .73rem; font-weight: 650;
+    }
+    .threat-arrow { display: block; margin: 5px 0; color: var(--accent); font: 650 1rem/1 system-ui, sans-serif; }
+    .passkey-threat h3 { color: var(--accent); font-size: clamp(1rem, 2.15vw, 1.55rem); line-height: 1.33; font-weight: 650; }
+    .passkey-threat p:last-child { margin-top: 8px; color: var(--muted); font-size: .82rem; line-height: 1.56; }
+    .passkey-operations { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 14px; margin-top: 13px; }
+    .passkey-operations > div { padding: 10px 12px; border-left: 3px solid #8EE2C8; background: var(--back); }
+    .passkey-operations h3 { font-size: .83rem; font-weight: 650; }
+    .passkey-operations p { margin-top: 2px; color: var(--muted); font-size: .77rem; line-height: 1.55; }
+
+    @media screen and (max-width: 700px) {
+      .key-flows { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+      .passkey-threats { gap: 8px; }
+      .passkey-threat { padding: 12px 10px; }
+      .passkey-threat h3 br { display: none; }
+    }
+    @media screen and (max-width: 490px) {
+      #passkeys .headline { font-size: clamp(1.46rem, 6.4vw, 1.85rem); }
+      #passkeys .headline em { display: block; }
+      .key-notes { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+      .passkey-threats, .passkey-operations { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+      .passkey-threat { padding: 11px 12px; }
+      .passkey-threat .threat-arrow { display: none; }
+      .passkey-threat h3 { margin-top: 5px; }
+    }
+    @media print {
+      .key-flows, .passkey-threats, .passkey-operations { break-inside: avoid; }
+    }
+#entra .entra-map {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+}
+
+#entra .entra-lane {
+  display: grid;
+  grid-template-columns: minmax(8.5rem, .22fr) minmax(0, 1fr);
+  align-items: stretch;
+}
+
+#entra .entra-lane + .entra-lane {
+  border-top: 1px solid var(--line);
+}
+
+#entra .entra-lane header {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  padding: clamp(13px, 1.75vw, 23px);
+  background: var(--accent);
+  color: white;
+}
+
+#entra .entra-lane-scim header {
+  background: var(--pale);
+  color: var(--ink);
+}
+
+#entra .entra-lane header span {
+  font-size: .72rem;
+  font-weight: 700;
+  letter-spacing: .035em;
+}
+
+#entra .entra-lane-scim header span {
+  color: var(--accent);
+}
+
+#entra .entra-lane h3 {
+  font-size: clamp(.95rem, 1.45vw, 1.24rem);
+  line-height: 1.4;
+}
+
+#entra .entra-route {
+  --route-gap: clamp(15px, 2.35vw, 30px);
+  display: grid;
+  grid-template-columns: minmax(0, .91fr) minmax(0, 1.3fr) minmax(0, .99fr);
+  align-items: start;
+  gap: var(--route-gap);
+  padding: clamp(15px, 2vw, 24px);
+  list-style: none;
+}
+
+#entra .entra-lane-scim .entra-route {
+  background: var(--back);
+}
+
+#entra .entra-route li {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 4px 0 5px;
+}
+
+#entra .entra-route li:not(:last-child)::after {
+  position: absolute;
+  top: .91em;
+  right: calc(-1 * var(--route-gap) + 3px);
+  width: calc(var(--route-gap) - 6px);
+  height: 8px;
+  background: linear-gradient(var(--accent), var(--accent)) left center / calc(100% - 2px) 1px no-repeat;
+  border-right: 0;
+  content: "";
+}
+
+#entra .entra-route li:not(:last-child)::before {
+  position: absolute;
+  z-index: 1;
+  top: calc(.91em + 1px);
+  right: calc(-1 * var(--route-gap) + 4px);
+  width: 6px;
+  height: 6px;
+  transform: rotate(45deg);
+  border: solid var(--accent);
+  border-width: 1px 1px 0 0;
+  content: "";
+}
+
+#entra .entra-route li strong {
+  font-size: clamp(.93rem, 1.55vw, 1.25rem);
+  line-height: 1.3;
+}
+
+#entra .entra-route li > code {
+  width: fit-content;
+  max-width: 100%;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: var(--pale);
+  color: var(--accent);
+  font-size: .75rem;
+}
+
+#entra .entra-route li > span {
+  color: var(--muted);
+  font-size: clamp(.76rem, 1.23vw, .9rem);
+  line-height: 1.54;
+}
+
+#byod .byod-matrix {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px;
+}
+#byod .byod-control {
+  padding: 13px 15px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--back);
+}
+#byod .byod-control header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 5px 10px;
+  margin-bottom: 6px;
+}
+#byod .byod-control h3 {
+  font-size: clamp(.88rem, 1.55vw, 1.13rem);
+  line-height: 1.32;
+}
+#byod .byod-status {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--night-sub);
+  color: var(--accent-ink);
+  font-size: .73rem;
+}
+#byod .byod-status-pending { background: var(--incident-bg); color: var(--incident-ink); }
+#byod .byod-control p {
+  color: var(--muted);
+  font-size: .82rem;
+  line-height: 1.55;
+}
+#byod .byod-limit {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 5px 15px;
+  margin-top: 12px;
+  padding: 11px 14px;
+  border-radius: 8px;
+  background: var(--night);
+  color: white;
+}
+#byod .byod-limit strong { font-size: .87rem; }
+#byod .byod-limit p { color: var(--night-sub); font-size: .79rem; }
+
+@media screen and (max-width: 760px) {
+  #entra .entra-lane {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #entra .entra-lane header {
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: flex-start;
+    gap: 8px;
+    padding: 9px 14px;
+  }
+}
+
+@media screen and (max-width: 600px) {
+  #entra .entra-notes,
+  #byod .byod-matrix,
+  #byod .byod-limit {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media screen and (max-width: 530px) {
+  #entra .entra-route {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 13px;
+    padding: 11px 14px;
+  }
+
+  #entra .entra-route li:not(:last-child)::before {
+    top: auto;
+    right: auto;
+    bottom: -10px;
+    left: 5px;
+    transform: rotate(135deg);
+  }
+
+  #entra .entra-route li:not(:last-child)::after {
+    top: auto;
+    right: auto;
+    bottom: -9px;
+    left: 7px;
+    width: 1px;
+    height: 8px;
+    background: var(--accent);
+  }
+
+}
+
+@media print {
+  #entra .entra-map,
+  #byod .byod-matrix {
+    break-inside: avoid;
+  }
+
+  #entra .entra-route {
+    padding: 15px 17px;
+  }
+
+}
+    .chapters { gap: clamp(6px, .85vw, 14px); }
+    .chapter-short { display: none; }
+    #admin .web-setup {
+      display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.65fr); align-items: center;
+      gap: 8px 18px; margin-bottom: 12px; padding: 10px 14px;
+      border: 1px solid var(--accent-line); border-radius: 9px; background: var(--pale);
+    }
+    #admin .web-setup h3 { color: var(--accent); font-size: .86rem; }
+    #admin .web-setup p { margin-top: 3px; color: var(--muted); font-size: .69rem; }
+    #admin .web-setup-steps {
+      display: flex; align-items: center; flex-wrap: wrap; gap: 3px 9px;
+      padding: 0; list-style: none; font-size: .76rem; font-weight: 650;
+    }
+    #admin .web-setup-steps li + li::before { content: "→"; margin-right: 9px; color: var(--accent); }
+    @media screen and (max-width: 1370px) {
+      .masthead { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; }
+      .chapters { grid-column: 1 / -1; grid-row: 2; justify-content: space-between; }
+      .print-button { grid-column: 2; grid-row: 1; }
+    }
+    @media screen and (max-width: 1100px) {
+      .chapters { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 1px; }
+      .chapter { display: block; align-content: center; min-height: 44px; padding-inline: 0; font-size: clamp(.55rem, 2.57vw, .68rem); line-height: 1.3; }
+      .chapter-full { display: none; }
+      .chapter-short { display: inline; }
+    }
+    @media screen and (max-width: 510px) {
+      #admin .web-setup { grid-template-columns: 1fr; }
+    }
+    /* Phone previews use the same responsive markup in the slides and the zoom dialog. */
+    .device-button, #screen-dialog-media { container-type: inline-size; }
+    #screen-dialog-media { width: min(390px, calc(100vw - 48px), calc(47dvh - 43px)); }
+    .device-button { text-align: left; border-radius: 17px; }
+    .phone-ui {
+      display: flex; flex-direction: column; position: relative; overflow: hidden;
+      width: 100%; aspect-ratio: 390/828; background: var(--back); border-radius: 7cqw;
+      font: 500 3.85cqw/1.5 "Hiragino Sans", "Yu Gothic UI", Meiryo, system-ui, sans-serif;
+      color: var(--ink); text-align: left; letter-spacing: 0;
+    }
+    .phone-ui span, .phone-ui b, .phone-ui small { display: block; }
+    .phone-ui b { font-weight: 750; }
+    .phone-ui small { font-size: .82em; color: var(--muted); }
+    .phone-ui .p-row { display: flex; align-items: center; gap: 1.7cqw; }
+    .phone-ui .p-between { justify-content: space-between; }
+    .phone-ui .p-head { background: white; padding: 4cqw 5.3cqw; }
+    .phone-ui .p-logo { display: block; width: 30.5cqw; height: auto; }
+    .phone-ui .p-icon { width: 5cqw; height: 5cqw; flex: none; }
+    .phone-ui .p-avatar { display: grid; flex: none; place-items: center; font-size: .87em; background: var(--pale); color: var(--accent); font-weight: 750; border-radius: 50%; width: 9cqw; height: 9cqw; }
+    .phone-ui .p-content { display: grid; gap: 4.2cqw; padding: 5.4cqw; }
+    .phone-ui .p-title { font-size: 1.65em; line-height: 1.33; font-weight: 780; }
+    .phone-ui .p-mid { font-size: 1.14em; line-height: 1.5; font-weight: 770; }
+    .phone-ui .p-muted { color: var(--muted); }
+    .phone-ui .p-accent { color: var(--accent); }
+    .phone-ui .p-tabbar {
+      display: flex; justify-content: space-evenly; border-top: 1px solid var(--line); margin-top: auto; padding: 3.4cqw 0 4.5cqw;
+      text-align: center; color: var(--muted); font-size: .83em; background: white;
+    }
+    .phone-ui .p-tabbar svg { display: block; width: 6cqw; height: 6cqw; margin: 0 auto .7cqw; }
+    .phone-ui.p-login { justify-content: center; background: white; padding: 6cqw 6.1cqw 4.6cqw; }
+    .phone-ui .p-wordmark { display: block; width: 31.5cqw; height: auto; margin: 0 auto 4cqw; }
+    .phone-ui .p-hero { text-align: center; margin-bottom: 7cqw; }
+    .phone-ui .p-art { width: 82cqw; aspect-ratio: 360/204; object-fit: contain; margin: 0 auto 4.6cqw; }
+    .phone-ui .p-hero .p-muted { font-size: 3.5cqw; margin-top: 2.25cqw; line-height: 1.64; }
+    .phone-ui .p-pill { min-height: 13.8cqw; justify-content: center; padding: 2cqw 3cqw; border-radius: 7cqw; color: white; background: var(--accent); font-weight: 750; }
+    .phone-ui .p-pill-alt { background: var(--pale); color: var(--accent); margin-top: 3cqw; }
+    .phone-ui .p-hint { text-align: center; font-size: 3.33cqw; margin: 2.6cqw 0 0; }
+    .phone-ui .p-divider { margin: 5.6cqw 0; border-top: .3cqw solid var(--line); }
+    .phone-ui .p-panel .p-muted { font-size: 3.6cqw; margin-top: 1.6cqw; line-height: 1.6; }
+    .phone-ui .p-feed { gap: 3.5cqw; padding: 4cqw; background: #F1FAF7; }
+    .phone-ui .p-feed .p-title { position: relative; }
+    .phone-ui .p-feed .p-title::before, .phone-ui .p-feed .p-title::after {
+      content: ""; position: absolute; left: calc(100% + 1cqw); top: 0; width: 1.2cqw;
+      height: 3cqw; transform: rotate(23deg); border-radius: 1.5cqw; background: var(--coral);
+    }
+    .phone-ui .p-feed .p-title::after {
+      left: calc(100% + 3cqw); top: 1.7cqw; height: 2.5cqw; transform: rotate(62deg); background: #F4B829;
+    }
+    .phone-ui .p-search { width: 10cqw; height: 10cqw; padding: 2.3cqw; background: var(--night-sub); color: var(--accent-ink); border-radius: 50%; }
+    .phone-ui .p-count { min-width: 5.6cqw; border-radius: 6cqw; background: #FFD6CA; color: var(--incident-ink); text-align: center; padding: .7cqw 2.2cqw; font-weight: 750; }
+    .phone-ui .p-count.p-new { color: var(--accent-ink); background: var(--night-sub); }
+    .phone-ui .p-chips { font-size: .9em; color: #355E5A; text-align: center; gap: .5cqw; padding: 1cqw; border-radius: 8cqw; background: #E0F2ED; }
+    .phone-ui .p-chips span { flex-grow: 1; padding: 2.5cqw 1cqw; border-radius: 6cqw; }
+    .phone-ui .p-chips span:first-child { color: white; background: var(--accent); }
+    .phone-ui .p-badge { font-size: .86em; background: #FFDAD3; color: var(--incident-ink); padding: 1cqw 2.6cqw; border-radius: 6cqw; font-weight: 750; }
+    .phone-ui .p-incident, .phone-ui .p-info, .phone-ui .p-story .p-row { padding: 4cqw; border-radius: 6cqw; }
+    .phone-ui .p-incident .p-badge { color: white; background: #BC3528; }
+    .phone-ui .p-incident .p-mid { color: #53221D; font-size: 1.23em; }
+    .phone-ui .p-incident { color: #6D4138; background: var(--incident-bg); border: .32cqw solid var(--incident-line); display: grid; gap: 2.6cqw; }
+    .phone-ui .p-action { color: var(--incident-ink); border-top: .25cqw solid var(--incident-line); padding-top: 2.6cqw; font-weight: 720; font-size: .88em; }
+    .phone-ui .p-story { display: grid; gap: 2.8cqw; }
+    .phone-ui .p-story .p-row { border: .3cqw solid #D6ECE6; background: white; position: relative; gap: 2.6cqw; }
+    .phone-ui .p-story .p-row:first-child .p-avatar::after {
+      content: ""; position: absolute; top: 0; right: 0; border-radius: 50%;
+      width: 3cqw; height: 3cqw; border: .45cqw solid white; background: var(--coral);
+    }
+    .phone-ui .p-story .p-row:first-child .p-avatar { background: #FFE17C; color: #784509; }
+    .phone-ui .p-story .p-row:first-child small.p-accent { color: #784509; }
+    .phone-ui .p-story .p-avatar { position: relative; border-bottom-right-radius: 2.2cqw; align-self: flex-start; width: 10.7cqw; height: 10.7cqw; background: #BDF2D7; }
+    .phone-ui .p-green { color: #11664B; }
+    .phone-ui .p-info { display: grid; gap: 3.4cqw; background: var(--back); }
+    .phone-ui .p-info .p-icon { align-self: flex-start; margin-top: .4cqw; }
+    .phone-ui .p-info b { font-size: .92em; margin-bottom: .8cqw; }
+    .phone-ui .p-timeline { border-left: .5cqw solid var(--line); padding-left: 3cqw; }
+    .phone-ui .p-timeline b { color: var(--incident-ink); margin-bottom: 1.6cqw; }
+    .phone-ui.p-detail { background: white; }
+    .phone-ui .p-day { text-align: center; color: var(--muted); margin: 1.2cqw 0; }
+    .phone-ui .p-thread { display: flex; flex-direction: column; align-items: stretch; gap: 4cqw; }
+    .phone-ui .p-message { display: flex; gap: 2cqw; align-items: flex-start; max-width: 80%; }
+    .phone-ui .p-text { background: white; border-radius: 1cqw 4cqw 4cqw; padding: 3cqw 3.7cqw; margin: 1.3cqw 0; }
+    .phone-ui .p-own { align-self: flex-end; max-width: 78%; }
+    .phone-ui .p-own small { text-align: right; }
+    .phone-ui .p-own .p-text { background: var(--accent); color: white; border-radius: 4cqw 1cqw 4cqw 4cqw; }
+    .phone-ui .p-composer { margin-top: auto; padding: 3.6cqw 5cqw; background: white; }
+    .phone-ui .p-composer .p-muted { flex: 1; border-radius: 5cqw; background: var(--back); padding: 3cqw 4cqw; }
+    .phone-ui .p-composer .p-icon { color: white; padding: 2.8cqw; width: 10cqw; height: 10cqw; border-radius: 50%; background: var(--accent); }
+    #screen-dialog-media .phone-ui { border-radius: 12px; border: 1px solid var(--line); }
+    #mobile .app-overview { display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr); gap: 18px; }
+    #mobile .app-tracks { display: grid; gap: 13px; }
+    #mobile .app-track { padding: 18px 22px; background: var(--back); border-radius: 14px; border: 1px solid var(--accent-line); }
+    #mobile .app-track h3 { color: var(--accent); font-size: 1.14rem; }
+    #mobile .app-track p { margin: 6px 0 0; font-size: .86rem; }
+    #mobile .app-track:last-child { background: var(--night); color: white; border-color: var(--night); }
+    #mobile .app-track:last-child h3 { color: var(--night-sub); }
+    #mobile .app-track ol {
+      list-style: none; padding: 0; margin: 10px 0; display: flex;
+      justify-content: flex-start; align-items: center; flex-wrap: wrap; gap: 6px; font-size: .9rem; font-weight: 680;
+    }
+    #mobile .app-track li + li::before { content: "→"; color: #8EE2C8; margin-right: 6px; }
+    #mobile .chat-preview { background: radial-gradient(ellipse at 50% 30%, var(--night-sub), transparent 75%), var(--back); padding: 12px; display: grid; justify-items: center; align-content: center; border-radius: 14px; }
+    #mobile .device-preview { width: min(100%, 141px); }
+    #mobile figcaption { text-align: center; color: var(--muted); font-size: .69rem; margin-top: 8px; }
+    @media screen and (max-width: 760px) {
+      #mobile .app-overview { grid-template-columns: 1fr; }
+      #mobile .app-track { padding: 14px 16px; }
+      #mobile .facts { grid-template-columns: 1fr; }
+      #mobile .device-preview { width: min(100%, 216px); }
+    }
+    @media screen and (max-width: 510px) {
+      .chapters { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+      .chapter { min-height: 35px; font-size: .73rem; }
+    }
+    @media print {
+      #mobile .device-preview { width: 132px; }
+      #mobile .app-track { padding: 12px 16px; }
+    }
+    #infra .infra-note { margin: -6px 0 16px; color: var(--muted); font-size: .88rem; }
+    #credentials .key-table {
+      width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0;
+      border: 1px solid var(--line); border-radius: 13px; overflow: hidden; font-size: .83rem; line-height: 1.5;
+    }
+    #credentials .key-table :is(th,td) { text-align: left; vertical-align: middle; padding: 12px 16px; }
+    #credentials .key-table thead th { color: #fff; background: var(--night); font-size: .8rem; }
+    #credentials .key-table thead th:first-child { width: 20%; }
+    #credentials .key-table thead th:nth-child(2) { width: 29%; }
+    #credentials .key-table thead th:last-child { width: 20%; }
+    #credentials .key-table tbody th { background: var(--pale); color: var(--accent); font-size: .92rem; }
+    #credentials .key-table tbody tr + tr > * { border-top: 1px solid var(--line); }
+    #credentials .key-table :is(small,code) { display: block; margin-top: 3px; color: var(--muted); font-weight: 520; }
+    #credentials .key-table small { font-size: .76rem; }
+    #credentials .key-table td:last-child strong { color: var(--accent-ink); }
+    #credentials .key-table td:last-child strong::before {
+      content: ""; display: inline-block; height: 7px; width: 7px; border-radius: 50%;
+      margin: 0 6px 1px 0; background: var(--accent);
+    }
+    #credentials .key-table a { text-decoration-color: #90BDB5; text-underline-offset: .2em; }
+    #credentials .key-table a:hover { color: var(--accent); }
+    #credentials .facts { grid-template-columns: 1fr 1fr; }
+    @media screen and (max-width: 780px) {
+      #credentials .key-table { display: block; border: 0; }
+      #credentials .key-table thead { position: absolute; overflow: hidden; clip-path: inset(50%); width: 1px; height: 1px; }
+      #credentials .key-table tbody { display: grid; gap: 12px; }
+      #credentials .key-table tbody tr { display: block; border-radius: 12px; border: 1px solid var(--line); overflow: hidden; }
+      #credentials .key-table tbody :is(td,th) { display: block; border: 0; padding: 7px 13px; }
+      #credentials .key-table td:last-child { background: var(--back); }
+      #credentials .key-table td :is(small,code) { display: inline; margin-left: 6px; }
+      #credentials .facts { grid-template-columns: 1fr; }
+    }
+    @media print {
+      #credentials .key-table :is(th,td) { padding: 9px 12px; }
+      #credentials .key-table tr { break-inside: avoid; }
+    }
+
+    #identity .identity-banner {
+      display: grid; grid-template-columns: 1.2fr 1fr; gap: 14px;
+    }
+    #identity .identity-banner figure {
+      display: grid; grid-template-rows: 1fr auto; place-items: center;
+      padding: clamp(18px, 2vw, 32px) 18px 18px; gap: 20px;
+      text-align: center; border-radius: 24px; background: var(--pale);
+    }
+    #identity .identity-banner figcaption {
+      font-size: .87rem; line-height: 1.6; color: var(--ink); text-wrap: balance;
+    }
+    #identity .identity-banner strong { display: block; font-size: 1rem; margin-bottom: 3px; }
+    #identity .identity-wordmark img { width: min(64%, 352px); }
+    #identity .identity-banner .identity-icon {
+      background: repeating-radial-gradient(circle at 50% 32%, transparent 0 22px, #00766B1A 22px 24px), var(--night-sub);
+    }
+    #identity .identity-icon img {
+      width: clamp(102px, 10vw, 142px); border-radius: 22%; box-shadow: 0 10px 20px #10363D20;
+    }
+    #identity .identity-colors {
+      display: flex; align-items: center; flex-wrap: wrap; gap: 4px 22px; margin-top: 14px;
+      font-size: .8rem; color: var(--muted);
+    }
+    #identity .identity-colors span { display: inline-flex; align-items: center; gap: 6px; }
+    #identity .identity-colors span::before {
+      content: ""; width: .88rem; height: .88rem; border-radius: 50%; background: var(--swatch);
+    }
+    #identity .identity-notes {
+      display: grid; grid-template-columns: repeat(3, 1fr); margin: 22px 0 18px; gap: 20px 36px;
+    }
+    #identity .identity-notes dt { color: var(--accent); font-size: 1.12rem; font-weight: 740; }
+    #identity .identity-notes dd { margin-top: 6px; font-size: .88rem; }
+    #identity .identity-status {
+      border-top: 1px solid var(--line); padding-top: 12px; font-size: .76rem; color: var(--muted);
+    }
+    @media screen and (max-width: 760px) {
+      #identity .identity-banner { gap: 8px; }
+      #identity .identity-banner figure { gap: 10px; padding: 18px 10px 12px; border-radius: 16px; }
+      #identity .identity-banner figcaption { font-size: .74rem; }
+      #identity .identity-banner strong { font-size: .86rem; }
+      #identity .identity-banner figcaption br { display: none; }
+      #identity .identity-wordmark img { width: 93%; }
+      #identity .identity-icon img { width: min(76%, 95px); }
+      #identity .identity-notes { grid-template-columns: 1fr; gap: 16px; margin-top: 18px; }
+      #identity .identity-notes dd { margin-top: 2px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="deck">
+    <header class="masthead">
+      <div class="brand">
+        <h1><img src="brand/pi-po-wordmark.svg" alt="pi-po（ピーポ）"></h1>
+        <p>初版の<br>アーキテクチャ</p>
+      </div>
+      <nav class="chapters" aria-label="資料のページ">
+        <a class="chapter" href="#login" aria-label="ログインUX"><span class="chapter-full">ログインUX</span><span class="chapter-short">登録</span></a>
+        <a class="chapter" href="#passkeys" aria-label="パスキーの仕組み"><span class="chapter-full">パスキーの仕組み</span><span class="chapter-short">仕組み</span></a>
+        <a class="chapter" href="#passkey-safety" aria-label="パスキーの安全性"><span class="chapter-full">パスキーの安全性</span><span class="chapter-short">安全性</span></a>
+        <a class="chapter" href="#entra" aria-label="Entra ID連携"><span class="chapter-full">Entra ID連携</span><span class="chapter-short">Entra</span></a>
+        <a class="chapter" href="#credentials" aria-label="証明書と鍵の役割"><span class="chapter-full">証明書と鍵</span><span class="chapter-short">証明書</span></a>
+        <a class="chapter" href="#admin" aria-label="社員登録Web・管理Web"><span class="chapter-full">登録・管理Web</span><span class="chapter-short">Web</span></a>
+        <a class="chapter" href="#mobile" aria-label="社員アプリとPush通知"><span class="chapter-full">社員アプリ</span><span class="chapter-short">アプリ</span></a>
+        <a class="chapter" href="#byod" aria-label="個人端末の情報保護"><span class="chapter-full">個人端末の保護</span><span class="chapter-short">端末</span></a>
+        <a class="chapter" href="#api" aria-label="API"><span class="chapter-full">API</span><span class="chapter-short">API</span></a>
+        <a class="chapter" href="#infra" aria-label="インフラ・構成"><span class="chapter-full">インフラ・構成</span><span class="chapter-short">構成</span></a>
+        <a class="chapter" href="#deploy" aria-label="デプロイ戦略"><span class="chapter-full">デプロイ戦略</span><span class="chapter-short">配布</span></a>
+        <a class="chapter" href="#identity" aria-label="名前とロゴ"><span class="chapter-full">名前とロゴ</span><span class="chapter-short">ロゴ</span></a>
+      </nav>
+      <button class="print-button" id="print" type="button" hidden>印刷</button>
+    </header>
+    <main id="pages">
+      <section class="slide" id="login" aria-labelledby="login-title">
+        <header class="slide-header">
+          <h2 id="login-title" tabindex="-1">ログインUX</h2>
+          <p class="headline">Entra IDで初回登録。<em>障害時もパスキーで入る。</em></p>
+          <p class="summary">平時に会社PCと個人スマホでpi-po（ピーポ）に登録。社内の認証基盤が止まっても、社外からIT部門のお知らせを確認し、同僚と話せます。</p>
+        </header>
+        <div class="story-grid">
+          <div class="auth-journeys">
+            <section class="journey" aria-labelledby="register-flow-title">
+              <header><h3 class="section-label" id="register-flow-title">初回登録</h3><p class="phase">平時に1回</p></header>
+              <ol class="journey-flow">
+                <li><span class="stage-icon pc" aria-hidden="true"></span><span class="stage-label">会社PC・社員登録Web</span><strong class="stage-title">Entra OIDCで本人確認</strong><span class="stage-note">pi-poの社員台帳と照合</span></li>
+                <li><span class="stage-icon qr" aria-hidden="true"></span><span class="stage-label">PCからスマホへ</span><strong class="stage-title">QRでパスキー登録</strong><span class="stage-note">5分間有効なQRを読み取り、端末で本人確認</span></li>
+                <li><span class="stage-icon check" aria-hidden="true"></span><span class="stage-label">会社PC</span><strong class="stage-title">コードを確認し承認</strong><span class="stage-note">PCとスマホの6桁が一致したら登録を確定</span></li>
+              </ol>
+            </section>
+            <section class="journey journey-dark" aria-labelledby="login-flow-title">
+              <header><h3 class="section-label" id="login-flow-title">登録後のログイン</h3><p class="phase">Entra ID・社内VPNから独立</p></header>
+              <ol class="journey-flow">
+                <li><span class="stage-icon key" aria-hidden="true"></span><span class="stage-label">スマホ</span><strong class="stage-title">パスキーでログイン</strong><span class="stage-note">登録直後に動作を確認</span></li>
+                <li><span class="stage-icon server" aria-hidden="true"></span><span class="stage-label">pi-po API</span><strong class="stage-title">署名と利用資格を確認</strong><span class="stage-note">公開鍵と社員状態をDBから参照</span></li>
+                <li><span class="stage-icon bubble" aria-hidden="true"></span><span class="stage-label">社員アプリ</span><strong class="stage-title">お知らせ・チャットへ</strong><span class="stage-note">障害情報と新機能を同じ一覧で確認</span></li>
+              </ol>
+            </section>
+          </div>
+          <figure class="screen-stage">
+            <div class="device-pair">
+              <div class="device-preview">
+                <button class="device-button" type="button" data-enlarge="パスキーログインの画面イメージ" aria-label="パスキーログインの画面イメージを拡大">
+                  <span class="phone-ui p-login" aria-hidden="true">
+                    <img class="p-wordmark" src="brand/pi-po-wordmark.svg" alt="">
+                    <span class="p-hero">
+                      <img class="p-art" src="brand/pi-po-welcome.svg" alt="">
+                      <b class="p-title">ITの今を、手のひらに。</b>
+                      <span class="p-muted">システムの稼働状況や新機能のお知らせを確認。<br>チームとのチャットも、ここから。</span>
+                    </span>
+                    <span class="p-panel">
+                      <span class="p-row p-pill"><svg class="p-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a5 5 0 1 0 10 0A5 5 0 1 0 3 8M12 12l9 9M16 16l3-3M19 19l3-3"/></svg>パスキーでログイン</span>
+                      <small class="p-hint">顔認証・指紋・端末のPINなどを使います。</small>
+                      <span class="p-divider"></span>
+                      <b>初めて利用する方</b>
+                      <span class="p-muted">会社PCの社員登録ページでサインインし、表示されたQRを読み取ってください。</span>
+                      <span class="p-row p-pill p-pill-alt"><svg class="p-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h4v4h-7v-3M21 14v2"/></svg>登録用QRを読み取る</span>
+                      <small class="p-hint">QRを使用できない場合　›</small>
+                    </span>
+                  </span>
+                </button>
+                <span class="device-label">パスキーでログイン</span>
+              </div>
+              <div class="device-preview primary">
+                <button class="device-button" type="button" data-enlarge="ITのお知らせ一覧の画面イメージ" aria-label="ITのお知らせ一覧の画面イメージを拡大">
+                  <span class="phone-ui" aria-hidden="true">
+                    <span class="p-head p-row"><img class="p-logo" src="brand/pi-po-logo.svg" alt=""><span class="p-avatar" style="margin-left:auto">佐</span></span>
+                    <span class="p-content p-feed">
+                      <span class="p-row p-between"><b class="p-title">ITからのお知らせ</b><svg class="p-icon p-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10a7 7 0 1 0 14 0 7 7 0 1 0-14 0M15 15l6 6"/></svg></span>
+                      <span class="p-row p-chips"><span>すべて</span><span>障害・復旧</span><span>新機能</span><span>その他</span></span>
+                      <span class="p-row"><b class="p-mid">対応中の障害</b><small class="p-count">1件</small></span>
+                      <span class="p-incident">
+                        <span class="p-row"><b class="p-badge">原因特定</b><small>12/14 10:15 更新</small>
+                          <svg width="22%" viewBox="0 0 76 56" style="margin-left:auto" aria-hidden="true">
+                            <g transform="rotate(-9 38 28)">
+                              <path fill="#FF694E" d="M19 42L22 23A16 16 0 0 1 54 23L57 42Z"/>
+                              <path stroke="#fff" stroke-linecap="round" stroke-width="4.5" d="M38 19V28"/>
+                              <circle fill="#fff" cx="38" cy="35" r="2.3"/>
+                              <rect x="14" y="42" width="48" height="8" rx="4" fill="#953727"/>
+                              <path stroke="#FF694E" stroke-linecap="round" stroke-width="4" fill="none" d="M14 15L9 11M12 25H5M62 15L67 11M64 25H71"/>
+                            </g>
+                          </svg>
+                        </span>
+                        <b class="p-mid">社内VPNに接続しづらい状況です</b>
+                        <span>一部の接続機器に不具合があり、予備の機器に切り替えています。</span>
+                        <span class="p-action p-row"><svg class="p-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M12 6v6l4 2"/></svg>次回更新予定　12/14 10:45　<svg class="p-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M14 6l6 6-6 6"/></svg></span>
+                      </span>
+                      <span class="p-row"><b class="p-mid">最近のお知らせ</b><small class="p-count p-new">未読 1件</small></span>
+                      <span class="p-story">
+                        <span class="p-row"><span class="p-avatar"><svg class="p-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 3c.7 4.7 2.3 6.3 7 7-4.7.7-6.3 2.3-7 7-.7-4.7-2.3-6.3-7-7 4.7-.7 6.3-2.3 7-7ZM18 14v6m-3-3h6"/></svg></span><span><small class="p-accent">新機能　12/13 14:30</small><b>ITヘルプの検索を改善しました</b><small>キーワードで手順を探せます。</small></span></span>
+                        <span class="p-row"><span class="p-avatar p-green"><svg class="p-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span><span><small class="p-green">復旧済み　12/12 17:10</small><b>会議室予約が復旧しました</b><small>通常通りご利用いただけます。</small></span></span>
+                      </span>
+                    </span>
+                    <span class="p-tabbar"><b class="p-accent"><svg class="p-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"/></svg>お知らせ</b><span><svg class="p-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 16a4 4 0 0 1-4 4H9l-5 2v-5a4 4 0 0 1-1-3V8a4 4 0 0 1 4-4h9.5a4 4 0 0 1 4 4ZM7 10h9M7 14h5"/></svg>グループ</span></span>
+                  </span>
+                </button>
+                <span class="device-label">ITのお知らせ一覧</span>
+              </div>
+            </div>
+            <figcaption>社員アプリの画面イメージ（架空の通知）<span class="zoom-instruction"> · タップで拡大</span></figcaption>
+          </figure>
+        </div>
+        <dl class="facts mobile-stack">
+          <div><dt>iOS・Android</dt><dd><code>apps/mobile</code> はExpo＋React Native＋TypeScript。画面とロジックを共有し、Expo RouterでQRや通知から遷移。</dd></div>
+          <div><dt>端末の認証と保存</dt><dd><code>react-native-passkey</code> 3.7.0でOSの認証機能を呼ぶ。iOSはRP IDの一致を確認し、エラーを番号で分類。セッションはSecureStoreで保護。</dd></div>
+          <div><dt>UI・状態・国際化</dt><dd>標準UI＋StyleSheet、React Hook Form＋Zod、Zustand＋TanStack Query。expo-localization＋i18next／react-i18next（初版は日本語）。</dd></div>
+        </dl>
+      </section>
+
+      <section class="slide" id="passkeys" aria-labelledby="passkeys-title">
+        <header class="slide-header">
+          <h2 id="passkeys-title" tabindex="-1">パスキーの仕組み</h2>
+          <p class="headline">登録で公開鍵を渡し、<em>ログインで署名を返す。</em></p>
+        </header>
+        <div class="key-flows">
+          <section class="key-flow" aria-labelledby="key-register-title">
+            <h3 id="key-register-title">パスキー登録</h3>
+            <ol class="key-steps" role="list">
+              <li>
+                <p class="key-actors"><span class="key-actor">スマホ</span><span class="key-arrow" role="img" aria-label="から"></span><span class="key-actor key-actor-api">pi-po API</span></p>
+                <strong class="key-payload">QRの登録コード</strong>
+                <p class="key-payload-note">QRは最長5分。作成要求を受け付けると使用済みになり、PCから消える。中断時はPCで新しいQRを発行し、スマホで読み直す。</p>
+              </li>
+              <li class="key-from-api">
+                <p class="key-actors"><span class="key-actor key-actor-api">pi-po API</span><span class="key-arrow" role="img" aria-label="から"></span><span class="key-actor">スマホ</span></p>
+                <strong class="key-payload">登録用チャレンジ・登録条件</strong>
+                <p class="key-payload-note">pi-poのドメイン（RP ID）、社員の表示名と識別子、本人確認の指定、処理IDと6桁の照合コードを添える。</p>
+              </li>
+              <li>
+                <p class="key-actors"><span class="key-actor">スマホ</span><span class="key-arrow" role="img" aria-label="から"></span><span class="key-actor key-actor-api">pi-po API</span></p>
+                <strong class="key-payload">公開鍵・資格情報IDを含む登録応答</strong>
+                <p class="key-payload-note">端末で鍵ペアを生成。鍵の識別子と公開鍵を、処理IDと検証データ（チャレンジ、呼び出し元など）とともに送る。pi-poは検証して仮保存する。</p>
+              </li>
+              <li>
+                <p class="key-actors"><span class="key-actor key-actor-pc">会社PC</span><span class="key-arrow" role="img" aria-label="から"></span><span class="key-actor key-actor-api">pi-po API</span></p>
+                <strong class="key-payload">PCからの登録承認</strong>
+                <p class="key-payload-note">スマホとPCの6桁が一致することを確認。PCが登録コードと照合コードを送り、pi-poが公開鍵を社員にひもづける。</p>
+              </li>
+            </ol>
+          </section>
+          <section class="key-flow key-flow-login" aria-labelledby="key-login-title">
+            <h3 id="key-login-title">登録後のログイン</h3>
+            <ol class="key-steps" role="list">
+              <li>
+                <p class="key-actors"><span class="key-actor">スマホ</span><span class="key-arrow" role="img" aria-label="から"></span><span class="key-actor key-actor-api">pi-po API</span></p>
+                <strong class="key-payload">ログイン開始リクエスト</strong>
+                <p class="key-payload-note">アプリが <code>/api/auth/passkey/options</code> へ空のJSON（<code>{}</code>）を送り、チャレンジを要求する。</p>
+              </li>
+              <li class="key-from-api">
+                <p class="key-actors"><span class="key-actor key-actor-api">pi-po API</span><span class="key-arrow" role="img" aria-label="から"></span><span class="key-actor">スマホ</span></p>
+                <strong class="key-payload">ログイン用チャレンジ・認証条件</strong>
+                <p class="key-payload-note">pi-poのドメイン（RP ID）、端末での本人確認の指定、照合用の処理IDを添える。</p>
+              </li>
+              <li>
+                <p class="key-actors"><span class="key-actor">スマホ</span><span class="key-arrow" role="img" aria-label="から"></span><span class="key-actor key-actor-api">pi-po API</span></p>
+                <strong class="key-payload">署名・資格情報IDを含む認証応答</strong>
+                <p class="key-payload-note">端末で本人確認し、秘密鍵でチャレンジを含むデータに署名。処理IDと検証データ（チャレンジ、呼び出し元、本人確認結果など）も返す。</p>
+              </li>
+              <li class="key-from-api">
+                <p class="key-actors"><span class="key-actor key-actor-api">pi-po API</span><span class="key-arrow" role="img" aria-label="から"></span><span class="key-actor">スマホ</span></p>
+                <strong class="key-payload">セッショントークン・社員情報</strong>
+                <p class="key-payload-note">資格情報IDに対応する公開鍵で署名を検証し、社員の利用資格を確認。成功するとAPIアクセス用のトークンを返す。</p>
+              </li>
+            </ol>
+          </section>
+        </div>
+        <dl class="facts key-notes">
+          <div><dt>チャレンジとは</dt><dd>pi-poが試行ごとに作る使い捨てのランダム値。返ってきた応答が今回の操作に対応するか確かめる。</dd></div>
+          <div><dt>端末内で扱う情報</dt><dd>顔・指紋・PINは端末で照合。秘密鍵はパスキーの提供元が管理する。これらの情報をpi-po APIには送らない。</dd></div>
+        </dl>
+        <p class="slide-sources"><a href="https://www.w3.org/TR/webauthn-3/">W3C WebAuthn Level 3</a><a href="https://fidoalliance.org/passkeys/">FIDO Allianceのパスキー解説</a></p>
+      </section>
+
+      <section class="slide" id="passkey-safety" aria-labelledby="passkey-safety-title">
+        <header class="slide-header">
+          <h2 id="passkey-safety-title" tabindex="-1">パスキーの安全性</h2>
+          <p class="headline">偽サイトと、<em>ログイン情報の使い回しに強い。</em></p>
+          <p class="summary">サイト、鍵、ログインの試行をひもづけて確認するため、盗んだ公開鍵や過去の署名をそのまま使えません。</p>
+        </header>
+        <div class="passkey-threats" aria-label="パスキーが強い攻撃とその理由">
+          <section class="passkey-threat">
+            <p class="threat-label">偽サイトへの誘導</p>
+            <span class="threat-arrow" aria-hidden="true">↓</span>
+            <h3>正規のpi-poに<br>ひもづく</h3>
+            <p>端末はpi-poのドメインにひもづいた鍵を使う。pi-po APIも許可したWeb・アプリの接続元を検証する。</p>
+          </section>
+          <section class="passkey-threat">
+            <p class="threat-label">公開鍵の流出</p>
+            <span class="threat-arrow" aria-hidden="true">↓</span>
+            <h3>公開鍵から署名は<br>作れない</h3>
+            <p>新しい署名を作るには秘密鍵が必要。pi-poに保存された公開鍵は、署名の照合に使う。</p>
+          </section>
+          <section class="passkey-threat">
+            <p class="threat-label">過去の署名の再利用</p>
+            <span class="threat-arrow" aria-hidden="true">↓</span>
+            <h3>確認データは<br>毎回変わる</h3>
+            <p>pi-poが毎回異なる確認データを発行する。有効期限が切れた応答や、使用済みの応答は拒否する。</p>
+          </section>
+        </div>
+        <div class="passkey-operations">
+          <div><h3>紛失に備えたpi-poの運用案</h3><p>事前に予備のパスキーを登録。紛失時は該当する鍵とセッションを失効し、すべての鍵を失った場合は人事の本人確認と担当者の承認を経て再登録する。</p></div>
+          <div><h3>端末固定型と同期型</h3><p>端末固定型は登録した機器で使う。同期型は対応する管理サービスでエンドツーエンド暗号化され、別の端末で復元できる。</p></div>
+        </div>
+        <p class="slide-sources"><a href="https://www.w3.org/TR/webauthn-3/#sctn-security-considerations">W3C WebAuthnのセキュリティ</a><a href="https://fidoalliance.org/passkeys/">FIDO Allianceの同期型・端末固定型の解説</a></p>
+      </section>
+
+      <section class="slide" id="entra" aria-labelledby="entra-title">
+        <header class="slide-header">
+          <h2 id="entra-title" tabindex="-1">Entra ID連携</h2>
+          <p class="headline">初回はEntraでSSO。<em>社員台帳はSCIMで同期。</em></p>
+          <p class="summary">会社ではSCIMで同期し、個人検証では本人1名を事前登録。どちらも公開鍵を社員IDにひも付け、ログイン時とAPI利用時に台帳の有効状態を確認する。</p>
+        </header>
+
+        <div class="entra-map">
+          <section class="entra-lane" aria-labelledby="entra-oidc-title">
+            <header>
+              <span>OIDC SSO</span>
+              <h3 id="entra-oidc-title">初回の本人確認</h3>
+            </header>
+            <ol class="entra-route" role="list">
+              <li>
+                <strong>Entra ID</strong>
+                <span>会社PCから <code>/api/entra/start</code> を開き、既存の認証方法とMFAでサインイン</span>
+              </li>
+              <li>
+                <strong>FastAPI</strong>
+                <code>/api/entra/callback</code>
+                <span>認可コード＋PKCE。APIが証明書で認証。IDトークンの署名、<code>state</code>、<code>nonce</code>を検証</span>
+              </li>
+              <li>
+                <strong>社員台帳と照合</strong>
+                <span>テナントID（<code>tid</code>）と社員のオブジェクトID（<code>oid</code>）を確認</span>
+              </li>
+            </ol>
+          </section>
+
+          <section class="entra-lane entra-lane-scim" aria-labelledby="entra-scim-title">
+            <header>
+              <span>SCIM</span>
+              <h3 id="entra-scim-title">社員台帳の同期（会社）</h3>
+            </header>
+            <ol class="entra-route" role="list">
+              <li>
+                <strong>Entra ID</strong>
+                <span>エンタープライズアプリで同期対象と属性を指定。<code>objectId → externalId</code></span>
+              </li>
+              <li>
+                <strong>FastAPI</strong>
+                <code>/scim/v2/Users</code>
+                <span>同期専用のBearerトークンを検証</span>
+              </li>
+              <li>
+                <strong>社員台帳を更新</strong>
+                <span>無効化・削除で全鍵を恒久失効。割り当て解除でも無効化が届く場合がある</span>
+              </li>
+            </ol>
+          </section>
+        </div>
+
+        <dl class="facts entra-notes">
+          <div>
+            <dt>ローカルで恒久失効を確認</dt>
+            <dd>SCIMの <code>active=false</code> と <code>DELETE</code> で公開鍵を消去。復帰時は新しい鍵を登録。手動停止だけなら解除後も同じ鍵を使える。</dd>
+          </div>
+          <div>
+            <dt>検証テナントの状況</dt>
+            <dd>Entraでの本人確認と社員台帳の照合、登録用QRの発行まで確認。自動SCIMは会社環境で試す。</dd>
+          </div>
+          <div>
+            <dt>Entra IDの障害時</dt>
+            <dd>最後に同期した台帳で判定。通信断では失効させず、未反映の退職は手動停止する。</dd>
+          </div>
+        </dl>
+        <p class="slide-sources"><a href="https://learn.microsoft.com/en-us/entra/identity-platform/v2-protocols-oidc">MicrosoftのOIDC</a><a href="https://learn.microsoft.com/en-us/entra/identity/app-provisioning/use-scim-to-provision-users-and-groups">SCIMの設定</a></p>
+      </section>
+
+      <section class="slide" id="credentials" aria-labelledby="credentials-title">
+        <header class="slide-header">
+          <h2 id="credentials-title" tabindex="-1">証明書と鍵の役割</h2>
+          <p class="headline">誰が、何を、<em>どの鍵で証明するのか。</em></p>
+          <p class="summary">証明書には公開鍵が入る。秘密鍵で作った署名を、受け取った側が公開鍵で確かめる。今回のiPhone検証では次の4点を用意した。</p>
+        </header>
+        <table class="key-table" aria-label="初回登録、アプリ配布、端末の許可、Push送信の対応表">
+          <thead>
+            <tr><th scope="col">使う場面</th><th scope="col">用意したもの</th><th scope="col">何を確かめるか</th><th scope="col">個人検証の準備状況</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">初回登録<small>pi-po API → Entra ID</small></th>
+              <td><a href="https://learn.microsoft.com/en-us/entra/identity-platform/certificate-credentials">Entraのクライアント証明書</a><code>.cer</code></td>
+              <td>認可コードの交換時に、Entraがpi-po APIの署名を検証。対応する秘密鍵はAPIだけで使う。</td>
+              <td><strong>公開証明書を登録済み</strong><small>有効期限はEntraで管理</small></td>
+            </tr>
+            <tr>
+              <th scope="row">アプリの配布<small>署名用Mac → iPhone</small></th>
+              <td><a href="https://developer.apple.com/help/account/certificates/certificates-overview/">Apple Distribution証明書</a><code>.cer</code></td>
+              <td>公開鍵を含む<a href="https://developer.apple.com/help/account/certificates/create-a-certificate-signing-request/">署名要求（CSR）</a>をAppleに提出。Macだけで秘密鍵を使って署名し、iPhoneが配布元と改ざんの有無を確認する。</td>
+              <td><strong>配布証明書を取得済み</strong><small>有効期限はApple Developerで管理</small></td>
+            </tr>
+            <tr>
+              <th scope="row">端末の許可<small>Ad Hoc配布</small></th>
+              <td><a href="https://developer.apple.com/help/account/provisioning-profiles/create-an-ad-hoc-provisioning-profile/">プロビジョニングプロファイル</a><code>.mobileprovision</code></td>
+              <td>App ID、配布証明書、端末をひも付け、どのiPhoneにインストールできるかを指定する。</td>
+              <td><strong>pi-po 0.1.0（4）を配布済み</strong><small>実機で診断・ログインを確認</small></td>
+            </tr>
+            <tr>
+              <th scope="row">通知の送信<small>ワーカー → APNs</small></th>
+              <td><a href="https://developer.apple.com/help/account/capabilities/communicate-with-apns-using-authentication-tokens/">APNs通知送信用の秘密鍵</a><code>.p8</code></td>
+              <td>APNsが送信者を確認するためのトークンに署名する。このファイル自体が秘密鍵。ワーカーだけにマウントする。</td>
+              <td><strong>発行済み</strong><small>Productionの検証用App ID限定</small></td>
+            </tr>
+          </tbody>
+        </table>
+        <dl class="facts">
+          <div><dt>HTTPSの通信を保護するのは</dt><dd><a href="https://learn.microsoft.com/en-us/azure/container-apps/ingress-overview">Azure Container Apps標準のTLS</a>。PCやiPhoneと公開ゲートウェイの間の通信を暗号化する。</dd></div>
+          <div><dt>社員本人を確認するのは</dt><dd>初回登録はEntra ID。登録後のログインには、社員が自分で作成したpi-po専用パスキーを使う。</dd></div>
+        </dl>
+      </section>
+
+      <section class="slide" id="admin" aria-labelledby="admin-title">
+        <header class="slide-header">
+          <h2 id="admin-title" tabindex="-1">社員登録Web・管理Web</h2>
+          <p class="headline">社員登録Webと管理Webを、<em>個別にリリース。</em></p>
+          <p class="summary">会社PCでの初回登録とIT部門の発信を別々のReact Routerアプリに分け、独立したコンテナで配信する。</p>
+        </header>
+        <section class="web-setup" aria-labelledby="web-setup-title">
+          <div>
+            <h3 id="web-setup-title">社員向け初回登録Web <code>/setup/</code></h3>
+            <p><code>apps/registration</code> · 短時間の登録用HttpOnly Cookieを使用。</p>
+          </div>
+          <ol class="web-setup-steps" role="list">
+            <li>Entra OIDCで本人確認</li><li>QRを表示・中断時は再発行</li><li>スマホでパスキーを作成</li><li>6桁を照合して承認</li>
+          </ol>
+        </section>
+        <div class="editorial-flow">
+          <section class="publish-card" aria-labelledby="publish-flow-title">
+            <h3 class="section-label" id="publish-flow-title">IT部門の管理Web <code>/admin/</code></h3>
+            <ol class="publish-flow">
+              <li><span class="stage-label">IT担当者</span><strong class="stage-title">お知らせを公開</strong><span class="stage-note">影響範囲や回避策を入力。必要に応じて続報を追加。</span></li>
+              <li><span class="stage-label">pi-po API ／ <code>/api</code></span><strong class="stage-title">発信権限を確認</strong><span class="stage-note">お知らせとPushの配信待ちを同時に保存。</span></li>
+              <li><span class="stage-label">社員アプリ</span><strong class="stage-title">最新版を閲覧</strong><span class="stage-note">今の状況と取れる対応を確認。</span></li>
+            </ol>
+            <p class="reading-loop"><strong>← 管理Webへ</strong><span>最新版の既読を集計。未読の社員だけに再通知できる。</span></p>
+            <div class="admin-callout"><strong>IT担当者はpi-poのパスキーでログイン</strong><p class="hint">EntraのオブジェクトIDで担当者を指定し、操作ごとにAPIが権限を確認する。</p></div>
+          </section>
+          <figure class="admin-view">
+            <div>
+              <h3>社員に届く<br>障害情報</h3>
+              <p class="hint">対応状況、業務への影響、回避策と更新履歴を一つのページで確認。</p>
+              <p class="media-caption">VPN障害の詳細<br>画面イメージ<span class="zoom-instruction"> · タップで拡大</span></p>
+            </div>
+            <div class="device-preview">
+              <button class="device-button" type="button" data-enlarge="VPN障害の詳細の画面イメージ" aria-label="VPN障害の詳細の画面イメージを拡大">
+                  <span class="phone-ui p-detail" aria-hidden="true">
+                    <span class="p-head p-row p-accent"><svg class="p-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M10 6l-6 6 6 6"/></svg>お知らせ一覧</span>
+                    <span class="p-content">
+                      <span class="p-row"><b class="p-badge">原因特定</b><small>12/14 10:15 更新</small></span>
+                      <b class="p-title">社内VPNに接続しづらい状況です</b>
+                      <small class="p-row p-accent"><svg class="p-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>IT部門</small>
+                      <span class="p-info">
+                        <span class="p-row"><svg class="p-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h5l3-7 4 14 3-7h5"/></svg><span><b>障害発生時の影響</b>社外から社内システムに接続できないことがあります。</span></span>
+                        <span class="p-row"><svg class="p-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M14 6l6 6-6 6"/></svg><span><b>初報時の回避策</b>メールはブラウザから直接ご利用ください。</span></span>
+                        <span class="p-row"><svg class="p-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M12 6v6l4 2"/></svg><span><b>次回の更新予定</b>12/14 10:45</span></span>
+                      </span>
+                      <b class="p-mid">更新履歴</b>
+                      <span class="p-timeline"><b>原因特定　12/14 10:15</b>一部の接続機器に不具合があり、予備の機器に切り替えています。</span>
+                      <b class="p-mid">最初のお知らせ</b>
+                      <span>本日9時50分ごろからVPN接続に失敗する事象を確認し、原因を調査しています。</span>
+                    </span><span class="p-tabbar"><b class="p-accent"><svg class="p-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"/></svg>お知らせ</b><span><svg class="p-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 16a4 4 0 0 1-4 4H9l-5 2v-5a4 4 0 0 1-1-3V8a4 4 0 0 1 4-4h9.5a4 4 0 0 1 4 4ZM7 10h9M7 14h5"/></svg>グループ</span></span>
+                  </span>
+                </button>
+            </div>
+          </figure>
+        </div>
+        <dl class="facts admin-stack">
+          <div><dt>共通の技術</dt><dd>React Router Framework Mode＋Vite＋TypeScript。React Hook FormとTanStack Queryを使う。</dd></div>
+          <div><dt>独立した配信</dt><dd>社員登録は <code>apps/registration</code>、管理は <code>apps/web</code>。それぞれのイメージとリビジョンを更新する。</dd></div>
+          <div><dt>管理Webとプレビュー</dt><dd>管理WebはZustandとZodも使用。社員アプリのExpo WebプレビューはiPhone検証とAzureで無効。</dd></div>
+        </dl>
+      </section>
+      <section class="slide" id="mobile" aria-labelledby="mobile-title">
+        <header class="slide-header">
+          <h2 id="mobile-title" tabindex="-1">社員アプリとPush通知</h2>
+          <p class="headline">ITの発信を確認し、<em>チームで次の行動を相談。</em></p>
+          <p class="summary">通知をタップすると、該当するお知らせや会話が開く。個人環境では自分宛ての通知を確認し、社員同士の会話は会社環境で試す。</p>
+        </header>
+        <div class="app-overview">
+          <div class="app-tracks">
+            <section class="app-track" aria-labelledby="mobile-chat-title">
+              <h3 id="mobile-chat-title">社員同士のグループチャット</h3>
+              <p>社員台帳からメンバーを選んでグループを作成する。管理者はグループ名と参加者を変更できる。退出・除外後は履歴の閲覧と投稿を止め、未送信の通知を取り消す。</p>
+              <p>会話はPostgreSQLに保存。アプリの表示中は3秒ごとに新着を取得し、受信時にも履歴を更新する。</p>
+            </section>
+            <section class="app-track" aria-labelledby="mobile-push-title">
+              <h3 id="mobile-push-title">iPhoneへの通知</h3>
+              <ol role="list"><li>配信待ちを記録</li><li>送信先と未読を再確認</li><li>APNs</li><li>iPhone</li></ol>
+              <p>ロック画面には定型文を表示。通知データには種別と遷移先IDだけを載せ、件名・本文・社員名・グループ名はアプリを開いてから取得する。</p>
+              <p>管理WebではAPNsの受付状況と最新版の既読を分けて集計する。端末への到着はAPNsの受付だけでは判定できない。</p>
+            </section>
+          </div>
+          <figure class="chat-preview">
+            <div class="device-preview">
+              <button class="device-button" type="button" data-enlarge="グループチャットの画面イメージ" aria-label="グループチャットの画面イメージを拡大">
+                  <span class="phone-ui" aria-hidden="true">
+                    <span class="p-head p-row p-accent"><svg class="p-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M10 6l-6 6 6 6"/></svg>グループ一覧</span>
+                    <span class="p-head p-row p-between"><b class="p-mid">営業チーム</b><svg class="p-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M12 11v6M12 7v.1"/></svg></span>
+                    <span class="p-content p-thread">
+                      <small class="p-day">12月14日（月）</small>
+                      <span class="p-message"><span class="p-avatar">田</span><span><b>田中</b><span class="p-text">社内VPNのお知らせを見ました。午前の打ち合わせはどうしますか？</span><small>10:18</small></span></span>
+                      <span class="p-own"><span class="p-text">予定どおりです。会議にはブラウザから参加できます。</span><small>10:19</small></span>
+                      <span class="p-message"><span class="p-avatar">田</span><span><b>田中</b><span class="p-text">ありがとうございます。ブラウザから入れました！</span><small>10:22</small></span></span>
+                    </span>
+                    <span class="p-composer p-row"><span class="p-muted">メッセージを入力…</span><svg class="p-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 3 19 9-19 9 4-9-4-9ZM7 12h15"/></svg></span>
+                  </span>
+                </button>
+            </div>
+            <figcaption>チャットの画面イメージ（架空の会話）<span class="zoom-instruction"> · タップで拡大</span></figcaption>
+          </figure>
+        </div>
+        <dl class="facts">
+          <div><dt>1人につきiPhone 1台</dt><dd><code>/api/notifications/device</code> でログイン後・前面復帰時・トークン変更時に通知先を同期。最新の登録を優先。</dd></div>
+          <div><dt>通知の設定と解除</dt><dd>右上のアカウントで登録状況を確認。通知拒否時・ログアウト時に解除。端末内テストと管理WebからのPushは別々に確認する。</dd></div>
+          <div><dt>実装と実機試験</dt><dd>Associated DomainsとPush Notificationsを有効化済み。通知先登録を確認。管理WebからのPush受信と遷移は未確認。AndroidとFCMは次段階。</dd></div>
+        </dl>
+      </section>
+      <section class="slide" id="byod" aria-labelledby="byod-title">
+        <header class="slide-header">
+          <h2 id="byod-title" tabindex="-1">個人端末の情報保護</h2>
+          <p class="headline">アプリ内で抑止。<em>持ち出しの完全防止は不可。</em></p>
+          <p class="summary">会社のMDM（モバイルデバイス管理）に登録していない個人スマホが対象。ネイティブ版は保護が有効になるまで社員画面を隠し、失敗時は再試行できる。</p>
+        </header>
+        <div class="byod-matrix">
+          <section class="byod-control" aria-labelledby="byod-android-title">
+            <header><h3 id="byod-android-title">Androidのスクショ・録画</h3><strong class="byod-status byod-status-pending">pi-po実装済み・実機未検証</strong></header>
+            <p><strong>Expo公式</strong>はOSの <code>FLAG_SECURE</code> による画面キャプチャ保護に対応。pi-poはアプリの起動時に有効にする。</p>
+          </section>
+          <section class="byod-control" aria-labelledby="byod-ios-title">
+            <header><h3 id="byod-ios-title">iPhoneのスクショ・録画</h3><strong class="byod-status byod-status-pending">pi-po実装済み・実機未検証</strong></header>
+            <p><strong>Expo公式</strong>の機能条件はスクリーンショットがiOS 13以降、録画がiOS 11以降。pi-poはアプリの起動時に有効にする。</p>
+          </section>
+          <section class="byod-control" aria-labelledby="byod-storage-title">
+            <header><h3 id="byod-storage-title">本文の端末保存・共有</h3><strong class="byod-status">本文はメモリで扱う</strong></header>
+            <p>ログアウト・失効時にキャッシュを消去。添付・書き出し機能は未提供。iPhoneのアプリ切替画面にぼかしを実装。実機での効果は未検証。</p>
+          </section>
+          <section class="byod-control" aria-labelledby="byod-copy-title">
+            <header><h3 id="byod-copy-title">コピー・ペースト</h3><strong class="byod-status byod-status-pending">本文選択を抑止・実機未検証</strong></header>
+            <p>ネイティブ版ではお知らせ・チャットの表示本文を選択不可に設定。入力欄への貼り付けや端末全体のクリップボードは制限しない。</p>
+          </section>
+        </div>
+        <aside class="byod-limit" aria-label="対策の限界と配信方針">
+          <strong>別端末のカメラによる撮影は防げない</strong>
+          <p>個人スマホに配信するのはIT通知と一般チャット。顧客・人事・機密情報は既存の社内経路で扱う。</p>
+        </aside>
+        <p class="slide-sources"><a href="https://developer.android.com/reference/android/view/WindowManager.LayoutParams#FLAG_SECURE">Androidの画面保護</a><a href="https://docs.expo.dev/versions/v58.0.0/sdk/screen-capture/">Expo SDK 58の公式対応</a><a href="https://support.apple.com/guide/deployment/intro-to-device-management-depc0aadd3fe/web">Appleの端末管理</a></p>
+      </section>
+
+      <section class="slide" id="api" aria-labelledby="api-title">
+        <header class="slide-header">
+          <h2 id="api-title" tabindex="-1">API</h2>
+          <p class="headline">社員台帳はEntra IDから。<em>ログインはpi-poで。</em></p>
+        </header>
+        <div class="sys-api-map" aria-label="SCIMの同期経路とpi-poの認証経路が同じPostgreSQLにつながる">
+          <section class="sys-lane sys-sync" aria-labelledby="api-sync-title">
+            <div class="sys-lane-copy">
+              <h3 id="api-sync-title">社員台帳を同期</h3>
+              <p>会社環境で登録・更新・利用停止</p>
+            </div>
+            <div class="sys-node">
+              <strong>Entra ID</strong>
+              <span><code>objectId → externalId</code></span>
+            </div>
+            <span class="sys-arrow" aria-hidden="true"></span>
+            <div class="sys-node sys-node-api">
+              <strong>SCIMで受信</strong>
+              <span><code>/scim/v2/Users</code>・Bearer認証</span>
+            </div>
+            <span class="sys-arrow" aria-hidden="true"></span>
+          </section>
+          <section class="sys-lane sys-verify" aria-labelledby="api-verify-title">
+            <div class="sys-lane-copy">
+              <h3 id="api-verify-title">毎日のログイン</h3>
+              <p>Entra停止中も継続</p>
+            </div>
+            <div class="sys-node">
+              <strong>社員アプリ・管理Web</strong>
+              <span>端末で本人確認して署名</span>
+            </div>
+            <span class="sys-arrow" aria-hidden="true"></span>
+            <div class="sys-node sys-node-api">
+              <strong>WebAuthnを検証</strong>
+              <span>チャレンジ・署名・RP ID・利用資格</span>
+            </div>
+            <span class="sys-arrow" aria-hidden="true"></span>
+          </section>
+          <aside class="sys-api-db" aria-label="両方の経路で使うデータベース">
+            <span class="sys-mobile-link">↓ SCIMで更新 ／ WebAuthn検証で参照</span>
+            <span class="sys-db-glyph" aria-hidden="true"></span>
+            <h3>PostgreSQL</h3>
+            <p>社員台帳と利用状態<br>パスキー公開鍵・セッション</p>
+          </aside>
+        </div>
+        <p class="sys-caption">停止時は既存セッションと通知先・配信待ちを無効化。SCIM無効化・削除では全鍵も恒久失効。APIとDB移行0003をローカル検証済み。</p>
+        <dl class="sys-facts">
+          <div><dt>実行環境</dt><dd><code>apps/api</code> はFastAPI＋Python 3.13、uv。PostgreSQLへはasyncpgで接続</dd></div>
+          <div><dt>検証とAPI契約</dt><dd>Python <code>webauthn</code>、Pydantic v2／Settings、OpenAPIで型生成</dd></div>
+          <div><dt>内部構成</dt><dd>DDDライト。社員・認証、お知らせ、チャット、通知を分け、structlogで記録</dd></div>
+        </dl>
+      </section>
+      <section class="slide" id="infra" aria-labelledby="infra-title">
+        <header class="slide-header">
+          <h2 id="infra-title" tabindex="-1">インフラ・リポジトリ構成</h2>
+          <p class="headline">個人のAzureに、<em>4アプリを配備。</em></p>
+        </header>
+        <p class="infra-note">DB移行0003と4アプリの再配備が完了。社員登録Web・管理Web・API・DBの疎通を確認。ACRは検証用4リポジトリの読み取りに限定し、撤去まで有効。</p>
+        <div class="sys-infra-grid">
+          <div aria-label="個人のAzureに配備した4つのContainer Appsとプライベート接続のPostgreSQL">
+            <div class="sys-infra-main">
+              <div class="sys-node sys-client">
+                <strong>本人のiPhoneとPC</strong>
+                <span>HTTPS → NGINX（公開入口）</span>
+              </div>
+              <div class="sys-ingress"><span>公開HTTPS</span><span class="sys-arrow" aria-hidden="true"></span></div>
+              <section class="sys-cloud" aria-labelledby="sys-azure-title">
+                <h3 id="sys-azure-title">Azure Container Apps　·　NGINXでURLごとに振り分け</h3>
+                <div class="sys-web-targets">
+                  <div class="sys-node"><strong>社員登録Web</strong><span><code>/setup/</code> · 独立Container App</span></div>
+                  <div class="sys-node"><strong>管理Web</strong><span><code>/admin/</code> · 独立Container App</span></div>
+                </div>
+                <div class="sys-cloud-nodes">
+                  <div class="sys-node sys-node-api">
+                    <strong>API＋ワーカー</strong>
+                    <span>同一Container App<br><code>/api</code>・<code>/scim/v2</code>・<code>/.well-known</code></span>
+                  </div>
+                  <div class="sys-ingress"><span>TLS</span><span class="sys-arrow" aria-hidden="true"></span></div>
+                  <div class="sys-node sys-node-data">
+                    <strong>PostgreSQL 17</strong>
+                    <span>プライベート接続<br>B1ms・32 GiB</span>
+                  </div>
+                </div>
+              </section>
+            </div>
+            <section class="sys-push" aria-labelledby="sys-push-title">
+              <h3 id="sys-push-title">管理Webからの配信経路　·　端末内テストはAPNsを通らない</h3>
+              <ol class="sys-push-nodes">
+                <li><strong>DBの配信待ち</strong><span>発信と同時に保存</span></li>
+                <li><strong>ワーカー</strong><span>公式発信を優先。障害時は最大5回まで試行</span></li>
+                <li><strong>APNs → iPhone</strong><span>Ad Hoc用に本番APNsを設定。HTTP/2で直接送信</span></li>
+              </ol>
+            </section>
+          </div>
+          <section class="sys-repo" aria-labelledby="sys-repo-title">
+            <h3 id="sys-repo-title">モノレポ</h3>
+            <dl>
+              <div><dt><code>apps/</code></dt><dd><code>mobile</code> ／ <code>registration</code> ／ <code>web</code> ／ <code>api</code></dd></div>
+              <div><dt><code>packages/</code></dt><dd><code>api-client</code> ／ <code>design-tokens</code></dd></div>
+              <div><dt><code>infra/</code></dt><dd><code>bicep</code> ／ <code>nginx</code></dd></div>
+            </dl>
+            <p>JavaScriptはpnpm workspace、Pythonはuv</p>
+          </section>
+        </div>
+        <dl class="sys-facts">
+          <div><dt>基盤 · <code>pilot-foundation.bicep</code></dt><dd>専用の仮想ネットワーク（VNet）、Azure Database for PostgreSQL、Container Apps環境、マネージドIDを作成。</dd></div>
+          <div><dt>配備 · <code>pilot.bicep</code></dt><dd>Alembicの移行Job実行後、4アプリをConsumptionで各0〜1レプリカに設定。APIの停止中はワーカーも停止。</dd></div>
+          <div><dt>確認後すぐに撤去</dt><dd>環境は自動撤去されない。専用グループと検証用トークン・権限を撤去し、共用ACRは残す。</dd></div>
+        </dl>
+      </section>
+      <section class="slide" id="deploy" aria-labelledby="deploy-title">
+        <header class="slide-header">
+          <h2 id="deploy-title" tabindex="-1">デプロイ戦略</h2>
+          <p class="headline">個人のAzureで数時間。<em>次は会社のAzureへ。</em></p>
+          <p class="summary">個人環境での試験は本人1名に限定する。確認後はすぐに撤去し、会社のドメインでパスキーを登録し直す。検証データや秘密鍵は引き継がない。</p>
+        </header>
+
+        <div class="deploy-flow">
+          <section class="deploy-lane" aria-labelledby="deploy-api-lane">
+            <header class="deploy-lane-label">
+              <h3 id="deploy-api-lane">個人のAzure</h3>
+              <p>1人 · 数時間</p>
+            </header>
+            <ol class="deploy-steps deploy-steps-server" role="list">
+              <li>
+                <strong>本人の台帳を登録済み</strong>
+                <p>本人1名。自動SCIMは無効。ゲートウェイで関連付けファイルと登録案内（/、/enroll）を直接配信</p>
+              </li>
+              <li>
+                <strong>iPhoneで初回登録</strong>
+                <p>Entra認証、QR発行、パスキーでのログインと通知先登録を確認。PCの6桁照合画面は未確認</p>
+              </li>
+              <li>
+                <strong>自分宛てに発信</strong>
+                <p>管理Webで公開。iPhoneでPush受信、通知からの遷移、既読、再ログインと画面保護を確認</p>
+              </li>
+              <li>
+                <strong>確認後すぐに撤去</strong>
+                <p>専用リソースグループを削除。複数人の試験は会社のAzureで実施</p>
+              </li>
+            </ol>
+          </section>
+
+          <section class="deploy-lane deploy-lane-mobile" aria-labelledby="deploy-mobile-lane">
+            <header class="deploy-lane-label">
+              <h3 id="deploy-mobile-lane">会社のAzure</h3>
+              <p>ステージング → 本番</p>
+            </header>
+            <ol class="deploy-steps deploy-steps-mobile" role="list">
+              <li>
+                <strong>会社用に新規構築</strong>
+                <p><code>main.bicep</code> と <code>staging.bicepparam</code> を使用。APIとワーカーは別々のContainer Appsで稼働</p>
+              </li>
+              <li>
+                <strong>複数人で受け入れ試験</strong>
+                <p>自動SCIM、初回登録、管理権限、グループチャット、未読者への再通知と利用停止を確認</p>
+              </li>
+              <li>
+                <strong>社内経路の遮断試験</strong>
+                <p>Entra・SCIM・社内VPN・社内メールを遮断。再ログイン、発信、受信、会話が続けられるか確認</p>
+              </li>
+            </ol>
+          </section>
+        </div>
+
+        <dl class="deploy-notes">
+          <div>
+            <dt>次回版のiPhone接続診断</dt>
+            <dd>ホストとAppleの識別子はGit管理外の設定に分離。検証版で公開ホストを明示し、RP ID・APIの接続先と一致した場合だけApple CDNと照合。</dd>
+          </div>
+          <div>
+            <dt>ビルド4をAd Hoc配布 · QRは24時間</dt>
+            <dd>アプリID一致でもAS1004-Rが発生。原因は未確定。次回版ではパスワード管理アプリのロック解除を案内。</dd>
+          </div>
+          <div>
+            <dt>会社環境の規模とリリース</dt>
+            <dd>個人検証のコスト制約は適用しない。アプリ単位で切替・切り戻し。モバイルは将来EAS Build／Submitで配布予定。</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="slide" id="identity" aria-labelledby="identity-title">
+        <header class="slide-header">
+          <h2 id="identity-title" tabindex="-1">名前とロゴ</h2>
+          <p class="headline">ITの今を、<em>手のひらに。</em></p>
+          <p class="summary">pi-po（ピーポ）は、IT部門から届く知らせと、同僚との会話をひとつにまとめた社員アプリです。</p>
+        </header>
+        <div class="identity-banner">
+          <figure class="identity-wordmark">
+            <img src="brand/pi-po-wordmark.svg" alt="pi-po">
+            <figcaption><strong>文字ロゴ</strong>丸い「p」の内側に吹き出しを。<br>「i」の点はコーラルに、ハイフンは少し右上がりに。</figcaption>
+          </figure>
+          <figure class="identity-icon">
+            <img src="brand/pi-po-icon.svg" alt="pi-po のアプリアイコン">
+            <figcaption><strong>アプリアイコン</strong>深いティールに、白とライムの吹き出し。<br>2人の会話と「ピー」「ポー」の高低を表現。</figcaption>
+          </figure>
+        </div>
+        <div class="identity-colors">
+          <span style="--swatch:var(--ink)">本文・見出し</span>
+          <span style="--swatch:var(--accent)">主な操作</span>
+          <span style="--swatch:var(--night-sub)">背景</span>
+          <span style="--swatch:var(--coral)">新着の目印</span>
+        </div>
+        <dl class="identity-notes">
+          <div>
+            <dt>Personal-Pocket</dt>
+            <dd>一人ひとりのポケットに、会社のIT情報を。新機能も障害時の回避策も、手元ですぐに確認できます。</dd>
+          </div>
+          <div>
+            <dt>ピーポーピーポー</dt>
+            <dd>緊急車両のサイレンが由来です。社内ネットワークが止まったときにも、大事な知らせに気づけるように。</dd>
+          </div>
+          <div>
+            <dt>People</dt>
+            <dd>一緒に働く人と、社外でもつながれる場所。個人の連絡先を交換せずにグループで話せます。</dd>
+          </div>
+        </dl>
+        <p class="identity-status">旧名 Pocket から pi-po に変更し、RP IDとアプリ識別子を維持。Azureで配布したビルド4のアイコンは原画と全画素が一致。通知には画像を指定せず、iOSがアプリアイコンを表示する。実機で旧アイコンが表示された原因は未確定。</p>
+      </section>
+    </main>
+    <footer class="controls" id="controls" hidden>
+      <span class="page-count" id="page-count" role="status"></span>
+      <button class="control" id="previous" type="button"><span class="button-icon" aria-hidden="true">←</span> 前へ</button>
+      <button class="control control-next" id="next" type="button">次へ <span class="button-icon" aria-hidden="true">→</span></button>
+    </footer>
+  </div>
+  <dialog class="image-dialog" id="screen-dialog" aria-labelledby="screen-dialog-title">
+    <div class="dialog-head">
+      <strong id="screen-dialog-title"></strong>
+      <form method="dialog"><button class="zoom-close" type="submit">閉じる</button></form>
+    </div>
+    <div id="screen-dialog-media"></div>
+  </dialog>
+  <script>
+    (() => {
+      const pages = Array.from(document.querySelectorAll('#pages > .slide'));
+      const chapters = Array.from(document.querySelectorAll('.chapters > .chapter'));
+      const previous = document.getElementById('previous');
+      const next = document.getElementById('next');
+      const count = document.getElementById('page-count');
+      const printButton = document.getElementById('print');
+      const imageDialog = document.getElementById('screen-dialog');
+      const dialogTitle = document.getElementById('screen-dialog-title');
+      const dialogMedia = document.getElementById('screen-dialog-media');
+      let current = 0;
+
+      if (typeof imageDialog.showModal === 'function') {
+        document.querySelectorAll('[data-enlarge]').forEach((button) => {
+          button.addEventListener('click', () => {
+            const preview = button.querySelector('.phone-ui').cloneNode(true);
+            preview.removeAttribute('aria-hidden');
+            dialogTitle.textContent = button.dataset.enlarge;
+            dialogMedia.replaceChildren(preview);
+            imageDialog.showModal();
+          });
+        });
+        imageDialog.addEventListener('click', (event) => {
+          if (event.target === imageDialog) imageDialog.close();
+        });
+      }
+
+      function findPage() {
+        const found = pages.findIndex((page) => '#' + page.id === location.hash);
+        return Math.max(0, found);
+      }
+
+      function show(index, userAction = false) {
+        if (index < 0 || index >= pages.length) return;
+        current = index;
+        pages.forEach((page, number) => { page.hidden = number !== index; });
+        chapters.forEach((chapter, number) => {
+          if (number === index) chapter.setAttribute('aria-current', 'page');
+          else chapter.removeAttribute('aria-current');
+        });
+        previous.disabled = index === 0;
+        next.disabled = index === pages.length - 1;
+        count.textContent = `${index + 1} / ${pages.length}ページ`;
+        if (userAction) {
+          const fragment = '#' + pages[index].id;
+          if (fragment !== location.hash) history.pushState(null, '', fragment);
+          window.scrollTo({ top: 0 });
+          pages[index].querySelector('h2').focus({ preventScroll: true });
+        }
+      }
+
+      chapters.forEach((chapter, index) => {
+        chapter.addEventListener('click', (event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+          event.preventDefault();
+          show(index, true);
+        });
+      });
+      previous.addEventListener('click', () => show(current - 1, true));
+      next.addEventListener('click', () => show(current + 1, true));
+      printButton.addEventListener('click', () => window.print());
+      window.addEventListener('popstate', () => show(findPage()));
+      window.addEventListener('hashchange', () => show(findPage()));
+      window.addEventListener('keydown', (event) => {
+        if (imageDialog.open || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || event.defaultPrevented) return;
+        if (event.key === 'ArrowLeft' && current > 0) {
+          event.preventDefault();
+          show(current - 1, true);
+        } else if (event.key === 'ArrowRight' && current < pages.length - 1) {
+          event.preventDefault();
+          show(current + 1, true);
+        }
+      });
+      document.getElementById('controls').hidden = false;
+      printButton.hidden = false;
+      show(findPage());
+    })();
+  </script>
+</body>
+</html>

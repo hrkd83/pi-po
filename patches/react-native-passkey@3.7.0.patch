@@ -1,0 +1,52 @@
+diff --git a/ios/Passkey.swift b/ios/Passkey.swift
+--- a/ios/Passkey.swift
++++ b/ios/Passkey.swift
+@@ -279,8 +279,47 @@
+     }
+   }
+   
++  // Keep the library's error types, but do not forward localized messages, URLs,
++  // RP names, account identifiers or NSError.userInfo across the JS bridge.
++  private func diagnostic(_ error: NSError) -> String {
++    func code(_ e: NSError) -> String {
++      let source: String
++      switch e.domain {
++      case ASAuthorizationError.errorDomain: source = "AS"
++      case "com.apple.AuthenticationServices.WebAuthenticationSession": source = "WA"
++      case "com.apple.AuthenticationServices", "com.apple.AuthenticationServicesCore": source = "AC"
++      case "com.apple.AuthKit", "AKAuthenticationError", "AKAuthenticationErrorDomain": source = "AK"
++      case "com.apple.SharedWebCredentials", "SWCErrorDomain", "SWCError": source = "SW"
++      case "WebKitErrorDomain": source = "WK"
++      case "LAErrorDomain", "com.apple.LocalAuthentication": source = "LA"
++      case NSOSStatusErrorDomain: source = "OS"
++      case NSURLErrorDomain: source = "URL"
++      case NSCocoaErrorDomain: source = "NS"
++      default: source = "X"
++      }
++      return source + String(Int32(clamping: e.code))
++    }
++    var chain = [error]
++    if let cause = error.userInfo[NSUnderlyingErrorKey] as? NSError { chain.append(cause) }
++    let text = chain.flatMap { e in
++      [e.localizedDescription, e.localizedFailureReason ?? "", e.userInfo[NSDebugDescriptionErrorKey] as? String ?? ""]
++    }.joined(separator: " ").lowercased()
++    let evidence: String
++    if text.contains("not associated with") || text.contains("rp id cannot be validated") ||
++         text.contains("関連付けられていません") || text.contains("関連付けられていない") {
++      evidence = "D"
++    } else if text.contains("webcredentials") || text.contains("associated domains") || text.contains("関連ドメイン") {
++      evidence = "R"
++    } else {
++      evidence = "N"
++    }
++    return "PIPO4:" + chain.map(code).joined(separator: ".") + ":" + evidence
++  }
++
+   func onError(_ error: any Error) {
+-    handleError(handleErrorCode(error: error));
++    var result = handleErrorCode(error: error)
++    result.message = diagnostic(error as NSError)
++    handleError(result)
+   }
+   
+   /**

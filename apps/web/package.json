@@ -1,0 +1,32 @@
+{
+  "name": "@pocket/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "react-router dev",
+    "build": "react-router build",
+    "typecheck": "react-router typegen && tsc --noEmit"
+  },
+  "dependencies": {
+    "@hookform/resolvers": "^5",
+    "@pocket/api-client": "workspace:*",
+    "@pocket/design-tokens": "workspace:*",
+    "@simplewebauthn/browser": "^14.0.0",
+    "@tanstack/react-query": "^5",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-hook-form": "^7",
+    "react-router": "^8.5.3",
+    "zod": "^4",
+    "zustand": "^5"
+  },
+  "devDependencies": {
+    "@react-router/dev": "^8.5.3",
+    "@react-router/node": "^8.5.3",
+    "@types/react": "~19.2.0",
+    "@types/react-dom": "~19.2.0",
+    "typescript": "~5.9.2",
+    "vite": "^8"
+  }
+}

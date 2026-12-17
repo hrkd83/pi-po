@@ -1,0 +1,48 @@
+{
+  "expo": {
+    "name": "pi-po",
+    "slug": "pocket",
+    "icon": "./assets/app-icon.png",
+    "scheme": "pocket",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "jp.pocket.emergency",
+      "buildNumber": "4"
+    },
+    "android": {
+      "package": "jp.pocket.emergency",
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.READ_MEDIA_IMAGES"
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#006962"
+      }
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "name": "pi-po | ITからのお知らせ",
+      "lang": "ja",
+      "favicon": "./assets/app-icon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-localization",
+      "expo-notifications",
+      "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "会社PCのpi-po登録用QRを読み取るため、カメラを使用します。",
+          "recordAudioAndroid": false
+        }
+      ]
+    ]
+  }
+}

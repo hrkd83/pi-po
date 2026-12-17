@@ -1,0 +1,117 @@
+name: pocket-prototype
+
+x-pocket-runtime: &pocket-runtime
+  image: ${POCKET_IMAGE:-pocket-prototype:local}
+  pull_policy: never
+
+x-local-database: &local-database postgres://pocket:pocket-local@db:5432/pocket
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: pocket
+      POSTGRES_USER: pocket
+      POSTGRES_PASSWORD: pocket-local
+    volumes:
+      - pocket_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "pocket", "-d", "pocket"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  migrate:
+    <<: *pocket-runtime
+    command: ["python", "-m", "pocket.migrate"]
+    environment:
+      DATABASE_URL: *local-database
+    depends_on:
+      db:
+        condition: service_healthy
+
+  pocket:
+    <<: *pocket-runtime
+    build:
+      context: .
+      target: api
+    environment:
+      PORT: "3000"
+      DATABASE_URL: *local-database
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:${POCKET_PORT:-3000}}
+      DEMO_MODE: ${DEMO_MODE:-true}
+      POCKET_MOBILE_PREVIEW: ${POCKET_MOBILE_PREVIEW:-true}
+      ENTRA_TENANT_ID: ${ENTRA_TENANT_ID:-}
+      ENTRA_CLIENT_ID: ${ENTRA_CLIENT_ID:-}
+      ENTRA_CLIENT_SECRET: ${ENTRA_CLIENT_SECRET:-}
+      ENTRA_ADMIN_OBJECT_IDS: ${ENTRA_ADMIN_OBJECT_IDS:-}
+      SCIM_TOKEN: ${SCIM_TOKEN:-}
+      WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-}
+      WEBAUTHN_ORIGINS: ${WEBAUTHN_ORIGINS:-}
+      IOS_APP_IDS: ${IOS_APP_IDS:-}
+      ANDROID_APP_PACKAGE: ${ANDROID_APP_PACKAGE:-}
+      ANDROID_SHA256_FINGERPRINTS: ${ANDROID_SHA256_FINGERPRINTS:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:3000/health/ready', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  gateway:
+    image: ${POCKET_GATEWAY_IMAGE:-pocket-gateway:local}
+    pull_policy: never
+    build:
+      context: .
+      target: gateway
+    environment:
+      POCKET_API_UPSTREAM: pocket:3000
+      POCKET_REGISTRATION_UPSTREAM: registration:8080
+      POCKET_WEB_UPSTREAM: web:8080
+    ports:
+      - "${POCKET_BIND:-127.0.0.1}:${POCKET_PORT:-3000}:8080"
+    depends_on:
+      pocket:
+        condition: service_healthy
+      registration:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+
+  registration:
+    image: ${POCKET_REGISTRATION_IMAGE:-pocket-registration:local}
+    pull_policy: never
+    build:
+      context: .
+      target: registration
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/setup/"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  web:
+    image: ${POCKET_WEB_IMAGE:-pocket-web:local}
+    pull_policy: never
+    build:
+      context: .
+      target: web
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/admin/"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  worker:
+    <<: *pocket-runtime
+    command: ["python", "-m", "pocket.worker"]
+    environment:
+      DATABASE_URL: *local-database
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  pocket_data:

@@ -1,0 +1,11 @@
+packages:
+  - apps/mobile
+  - apps/web
+  - apps/registration
+  - packages/*
+
+allowBuilds:
+  "@parcel/watcher": false
+
+patchedDependencies:
+  react-native-passkey@3.7.0: patches/react-native-passkey@3.7.0.patch
