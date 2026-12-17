@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { blockedPath, checkText } from "./public-data-rules.mjs";
+import { issueCheckpoint, prepareCheckpoint, verifiedCheckpoint } from "./public-data-checkpoint.mjs";
 
 // Only these already-published brand images have been reviewed as binary assets.
 const reviewedAssets = {
@@ -151,26 +152,65 @@ function target(revision) {
     if (kind === "commit") return oid;
     if (kind !== "tag") break;
     const tag = utf8.decode(git(["cat-file", "-p", oid]));
-    inspectText(tag, "", "tag");
+    inspectTag(tag);
     oid = tag.split("\n", 1)[0].replace(/^object /, "");
   }
   throw new Error("Expected a commit or tag pointing to a commit");
 }
 
+function scanHistory(tips, exclude) {
+  if (git(["rev-parse", "--is-shallow-repository"]).toString().trim() !== "false") throw new Error("Incomplete history");
+  const grafts = git(["rev-parse", "--git-path", "info/grafts"]).toString().trim();
+  if (process.env.GIT_GRAFT_FILE || (existsSync(grafts) && readFileSync(grafts, "utf8").trim())) {
+    throw new Error("History contains grafts");
+  }
+  const revisions = [...tips];
+  if (exclude) revisions.push("^" + exclude);
+  const list = git(["rev-list", "--stdin"], revisions.join("\n") + "\n").toString("ascii").trimEnd();
+  for (const commit of list.split("\n")) {
+    if (commit) checkCommit(commit);
+  }
+}
+
+// The event base bounds a CI change. Only an official checkpoint can bound a local audit.
 function checkRange(base, head) {
   if (/^0+$/.test(head)) return;
-  if (git(["rev-parse", "--is-shallow-repository"]).toString().trim() === "true") throw new Error("Incomplete history");
   const tip = target(head);
-  const args = ["rev-list", tip];
+  let previous;
   if (!/^0+$/.test(base)) {
     // The remote's old tip may not be available locally after a force-push.
     const old = runGit(["rev-parse", "--verify", "--end-of-options", base + "^{commit}"]);
-    if (old.status === 0) args.push("^" + old.stdout.toString("ascii").trim());
+    if (old.status === 0) previous = old.stdout.toString("ascii").trim();
   }
-  for (const commit of git(args).toString("ascii").trim().split("\n")) {
-    if (commit) checkCommit(commit);
-  }
+  scanHistory([tip], previous);
   checkCommit(tip);
+}
+
+function repositoryTips() {
+  const tips = new Set([target("HEAD")]);
+  const listing = git(["for-each-ref", "--format=%(refname) %(objectname) %(objecttype)",
+    "refs/heads/", "refs/remotes/", "refs/tags/"]);
+  for (const row of utf8.decode(listing).trimEnd().split("\n")) {
+    if (!row) continue;
+    const [ref, oid, type] = row.split(" ");
+    if (!oidPattern.test(oid)) throw new Error("Invalid ref");
+    inspectText(ref, "", "ref name");
+    tips.add(type === "commit" ? oid : target(oid));
+  }
+  return tips;
+}
+
+function inspectTag(raw) {
+  const tagger = raw.split("\n\n", 1)[0].split("\n").find((line) => line.startsWith("tagger "));
+  if (tagger) inspectEmailForm(tagger, "tag identity");
+  inspectText(raw, "", "tag");
+  return failures === 0;
+}
+
+function audit(tips, useCheckpoint, tip) {
+  const baseline = useCheckpoint && !process.env.PIPO_PRIVATE_TERMS_FILE ? verifiedCheckpoint(tip) : null;
+  scanHistory(tips, baseline);
+  console.log(baseline ? "History since verified checkpoint " + baseline : "Checking full reachable history.");
 }
 
 function inspectEmailForm(identity, location) {
@@ -211,6 +251,7 @@ function main([command, ...args]) {
   if (dictionary) privateTerms = utf8.decode(readFileSync(dictionary)).toLowerCase()
     .split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
 
+  let checkpoint;
   if (command === "staged" && !args.length) {
     collectEntries();
   } else if (command === "message" && args.length === 1) {
@@ -220,18 +261,34 @@ function main([command, ...args]) {
     checkCommit(target(args[0] || "HEAD"));
   } else if (command === "range" && args.length === 2) {
     checkRange(...args);
+  } else if (command === "all-history" && !args.length) {
+    audit(repositoryTips(), false);
+  } else if (command === "issue-checkpoint" && !args.length) {
+    checkpoint = prepareCheckpoint();
+    audit([checkpoint.commit], true, checkpoint.commit);
+    checkCommit(checkpoint.commit);
   } else if (command === "push" && !args.length) {
+    const tips = repositoryTips();
     for (const update of utf8.decode(readFileSync(0)).trim().split("\n")) {
       if (!update) continue;
       const [localRef, head, remoteRef, base, ...rest] = update.trim().split(/\s+/);
       if (rest.length || !oidPattern.test(head) || !oidPattern.test(base)) throw new Error("Malformed pre-push input");
       inspectText(localRef + "\n" + remoteRef, "", "push ref");
-      checkRange(base, head);
+      if (!/^0+$/.test(head)) {
+        const tip = target(head);
+        tips.add(tip);
+        checkCommit(tip);
+      }
     }
+    audit(tips, true);
   } else {
     throw new Error("Invalid arguments");
   }
   inspectPendingBlobs();
+  if (!failures && checkpoint) {
+    const name = issueCheckpoint(checkpoint, inspectTag);
+    console.log(name);
+  }
   if (failures) {
     console.error("Public data check blocked (" + failures + " findings). Values and paths are hidden.");
     process.exitCode = 1;
@@ -242,7 +299,11 @@ function main([command, ...args]) {
 
 try {
   main(process.argv.slice(2));
-} catch {
-  console.error("Public data check could not complete. Check the command, Git objects/history and optional dictionary.");
+} catch (error) {
+  if (error.code === "CHECKPOINT_TAG_CONFLICT") {
+    console.error("Fetch the official checkpoint tags and verify the local tag before retrying (see docs/public-data-check.md).");
+  } else {
+    console.error("Public data check could not complete. Check the command, Git objects/history and optional dictionary.");
+  }
   process.exitCode = 2;
 }
