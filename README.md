@@ -63,7 +63,7 @@ Azure Container Appsのゲートウェイに割り当てられたHTTPSホスト�
 node scripts/check-public-data.mjs install
 ```
 
-ステージした内容、コミットメッセージとGitの作成者情報、pushする履歴が検査対象です。GitHub Actionsでも各pushとPRを検査します。[検査対象と手動実行の方法](docs/public-data-check.md)
+ステージした内容、コミット情報、push する履歴が検査対象です。GitHub Actions は PR の仮マージ結果と、マージ後の `main` をそれぞれ検査します。公式 `main` の履歴検査を終えたら、発行権限を持つ人がそのコミットと検査規則の版を監査タグに記録します。[機微情報チェックと監査タグの手順](docs/public-data-check.md)
 
 | 場所 | 役割 |
 | --- | --- |

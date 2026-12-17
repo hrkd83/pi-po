@@ -2,17 +2,19 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import {
+  appendFileSync,
   chmodSync,
   copyFileSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const source = fileURLToPath(new URL("../", import.meta.url));
 
@@ -32,8 +34,8 @@ function fixture(t) {
     GIT_TERMINAL_PROMPT: "0",
   });
 
-  function run(program, args) {
-    const result = spawnSync(program, args, { cwd: work, env, encoding: "utf8" });
+  function run(program, args, input, cwd = work) {
+    const result = spawnSync(program, args, { cwd, env, input, encoding: "utf8" });
     if (result.error) throw result.error;
     assert.equal(result.signal, null);
     return { status: result.status, output: result.stdout + result.stderr };
@@ -51,6 +53,7 @@ function fixture(t) {
     ".githooks/commit-msg",
     ".githooks/pre-push",
     "scripts/check-public-data.mjs",
+    "scripts/public-data-checkpoint.mjs",
     "scripts/public-data-rules.mjs",
   ]) {
     const destination = join(work, name);
@@ -62,7 +65,7 @@ function fixture(t) {
   write(".gitignore", "/.local/\n");
   passed(git("add", "--", ".gitignore"));
   passed(git("commit", "--quiet", "-m", "Add local exclusions"));
-  return { directory, work, git, scan, write, env };
+  return { directory, work, git, scan, write, env, run };
 }
 
 function passed(result) {
@@ -173,4 +176,151 @@ test("pre-push checks an intermediate commit even when the new tip is clean", (t
   const remoteHead = git("--git-dir", remote, "rev-parse", "refs/heads/main");
   passed(remoteHead);
   assert.equal(remoteHead.output.trim(), firstCommit);
+});
+
+function checkpointFixture(t) {
+  const f = fixture(t);
+  const remote = join(f.directory, "official.git");
+  f.env.PIPO_TEST_UPSTREAM = remote;
+  f.env.PIPO_TEST_HISTORY_LOG = join(f.directory, "history.log");
+  passed(f.git("init", "--quiet", "--bare", "--initial-branch=main", remote));
+  passed(f.git("add", "--", "scripts"));
+  passed(f.git("commit", "--quiet", "-m", "Track the public audit rules"));
+
+  const oid = (ref) => {
+    const result = f.git("rev-parse", "--verify", ref);
+    passed(result);
+    return result.output.trim();
+  };
+  const publish = (ref) => {
+    // Fixture setup also models an old commit accepted before the hook was installed.
+    passed(f.git("-c", "core.hooksPath=empty-hooks", "push", "--quiet", remote, ref));
+  };
+  const scan = (args, input, cwd) => {
+    writeFileSync(f.env.PIPO_TEST_HISTORY_LOG, "");
+    const preload = join(source, "tests", "fixtures", "public-data-upstream.cjs");
+    return f.run(process.execPath, ["--require", preload, "scripts/check-public-data.mjs", ...args], input, cwd);
+  };
+  const scanned = () => new Set(readFileSync(f.env.PIPO_TEST_HISTORY_LOG, "utf8").trim().split(/\s+/));
+  const push = (old) => scan(["push"], `refs/heads/main ${oid("HEAD")} refs/heads/main ${old}\n`);
+  const issue = () => {
+    const result = scan(["issue-checkpoint"]);
+    passed(result);
+    const tags = f.git("tag", "--list", "public-data-checkpoint-*");
+    passed(tags);
+    const name = tags.output.trim();
+    assert.match(name, new RegExp(`^public-data-checkpoint-${oid("HEAD")}-[0-9a-f]{64}$`));
+    assert.ok(result.output.includes(name), "Expected a publishable tag name");
+    return name;
+  };
+  return { ...f, remote, oid, publish, scan, scanned, push, issue };
+}
+
+test("a published checkpoint bounds new history; an offline, private or changed audit rechecks it", (t) => {
+  const f = checkpointFixture(t);
+  const term = "archived-" + randomBytes(8).toString("hex");
+  f.write("sample.md", term);
+  passed(f.git("add", "sample.md"));
+  passed(f.git("commit", "--quiet", "-m", "Add a public sample"));
+  const archived = f.oid("HEAD");
+  passed(f.git("rm", "--", "sample.md"));
+  passed(f.git("commit", "--quiet", "-m", "Retire the sample"));
+  const checkpoint = f.oid("HEAD");
+  f.publish("main");
+  const name = f.issue();
+  assert.ok(f.scanned().has(archived), "Issuing the first checkpoint must inspect all ancestors");
+  const ref = "refs/tags/" + name;
+  const originalTag = f.oid(ref);
+  assert.notEqual(originalTag, checkpoint);
+  assert.equal(f.oid(ref + "^{commit}"), checkpoint);
+  f.publish(ref);
+  assert.equal(f.issue(), name);
+  assert.equal(f.oid(ref), originalTag);
+  passed(f.git("tag", "-d", name));
+  assert.notEqual(f.scan(["issue-checkpoint"]).status, 0);
+  assert.equal(f.git("tag", "--list").output.trim(), "");
+  const tag = f.git("cat-file", "tag", originalTag);
+  passed(tag);
+  const retagged = f.run("git", ["mktag"], tag.output.replace(/^tagger Guard Test /m, "tagger Other Test "));
+  passed(retagged);
+  const differentTag = retagged.output.trim();
+  assert.notEqual(differentTag, originalTag);
+  passed(f.git("update-ref", ref, differentTag));
+  assert.notEqual(f.scan(["issue-checkpoint"]).status, 0);
+  assert.equal(f.oid(ref), differentTag, "An existing conflicting tag must remain untouched");
+  passed(f.git("update-ref", ref, originalTag, differentTag));
+
+  passed(f.git("commit", "--allow-empty", "--quiet", "-m", "Change after the audit"));
+  const next = f.oid("HEAD");
+  passed(f.push(checkpoint));
+  assert.ok(f.scanned().has(next));
+  assert.ok(!f.scanned().has(archived), "A verified checkpoint should exclude old history");
+
+  passed(f.scan(["all-history"]));
+  assert.ok(f.scanned().has(archived), "The manual full audit must ignore every checkpoint");
+  f.env.PIPO_TEST_UPSTREAM = join(f.directory, "missing.git");
+  passed(f.push(checkpoint));
+  assert.ok(f.scanned().has(archived), "An unavailable authority requires a full local scan");
+  f.env.PIPO_TEST_UPSTREAM = f.remote;
+  const rewrite = "url." + pathToFileURL(f.remote).href + ".insteadOf";
+  passed(f.git("config", rewrite, "https://github.com/hrkd83/pi-po.git"));
+  passed(f.push(checkpoint));
+  assert.ok(f.scanned().has(archived), "A rewrite of the canonical URL must not confer trust");
+  passed(f.git("config", "--unset", rewrite));
+
+  f.env.PIPO_PRIVATE_TERMS_FILE = join(f.directory, "terms.txt");
+  writeFileSync(f.env.PIPO_PRIVATE_TERMS_FILE, term);
+  blocked(f.push(checkpoint), term);
+  delete f.env.PIPO_PRIVATE_TERMS_FILE;
+  appendFileSync(join(f.work, "scripts", "public-data-rules.mjs"), "\n// Updated rules.\n");
+  passed(f.push(checkpoint));
+  assert.ok(f.scanned().has(archived), "A new rules digest must invalidate the old checkpoint");
+  passed(f.git("restore", "--", "scripts/public-data-rules.mjs"));
+
+  passed(f.git("update-ref", ref, differentTag, originalTag));
+  passed(f.push(checkpoint));
+  assert.ok(f.scanned().has(archived), "The local annotated tag must match the published tag object");
+});
+
+test("a historical finding on a merged side branch blocks push and checkpoint issuance", (t) => {
+  const f = checkpointFixture(t);
+  const fork = f.oid("HEAD");
+  passed(f.git("commit", "--allow-empty", "--quiet", "-m", "Main audit target"));
+  const checkpoint = f.oid("HEAD");
+  f.publish("main");
+  const name = f.issue();
+  f.publish("refs/tags/" + name);
+  passed(f.git("switch", "-c", "side", fork));
+  const token = syntheticToken();
+  f.write("notes.md", token);
+  passed(f.git("add", "notes.md"));
+  passed(f.git("-c", "core.hooksPath=empty-hooks", "commit", "--quiet", "-m", "Add notes"));
+  passed(f.git("rm", "--", "notes.md"));
+  passed(f.git("commit", "--quiet", "-m", "Remove notes"));
+  passed(f.git("switch", "main"));
+  passed(f.git("merge", "--quiet", "--no-ff", "-m", "Merge side branch", "side"));
+  blocked(f.push(checkpoint), token);
+  f.publish("main");
+  blocked(f.scan(["issue-checkpoint"]), token);
+  assert.equal(f.git("tag", "--list").output.trim(), name);
+});
+
+test("issuance requires the published main, its rules and a complete checkout", (t) => {
+  const f = checkpointFixture(t);
+  f.publish("main");
+  passed(f.git("switch", "-c", "topic"));
+  assert.notEqual(f.scan(["issue-checkpoint"]).status, 0);
+  passed(f.git("switch", "main"));
+  appendFileSync(join(f.work, "scripts", "public-data-rules.mjs"), "\n// Uncommitted rules.\n");
+  assert.notEqual(f.scan(["issue-checkpoint"]).status, 0);
+  passed(f.git("restore", "--", "scripts/public-data-rules.mjs"));
+  passed(f.git("commit", "--quiet", "--allow-empty", "-m", "Unpublished change"));
+  assert.notEqual(f.scan(["issue-checkpoint"]).status, 0);
+  assert.equal(f.git("tag", "--list").output.trim(), "");
+
+  const shallow = join(f.directory, "shallow");
+  passed(f.git("clone", "--quiet", "--depth", "1", pathToFileURL(f.remote).href, shallow));
+  assert.notEqual(f.scan(["all-history"], undefined, shallow).status, 0);
+  assert.notEqual(f.scan(["issue-checkpoint"], undefined, shallow).status, 0);
+  assert.equal(f.git("-C", shallow, "tag", "--list").output.trim(), "");
 });

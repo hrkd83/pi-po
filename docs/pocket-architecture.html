@@ -1730,7 +1730,8 @@
               <div><dt><code>infra/</code></dt><dd><code>bicep</code> ／ <code>nginx</code></dd></div>
             </dl>
             <p>JavaScriptはpnpm workspace、Pythonはuv</p>
-            <p><a href="public-data-check.md">機微情報の検査</a>はGitフックとGitHub Actionsで実行。</p>
+            <p>Gitフックでコミットとpush前に機微情報を検査。GitHub ActionsはPRの仮マージ結果とマージ後の<code>main</code>を検査する。</p>
+            <p>公式<code>main</code>の履歴検査後、発行権限を持つ人がコミットと規則の版を<a href="public-data-check.md">監査タグ</a>に記録する。</p>
           </section>
         </div>
         <dl class="sys-facts">
