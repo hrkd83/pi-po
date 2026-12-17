@@ -58,7 +58,7 @@ export const noticePath = (id: string) =>
 export function Brand() {
   return (
     <Link className="brand" to={ADMIN_HOME} aria-label="pi-po 発信管理ホーム">
-      <img src={piPoLogo} alt="pi-po（ピーポ）" width={126} height={36} />
+      <img src={piPoLogo} alt="pi-po（ピポ）" width={126} height={36} />
       <small>発信管理</small>
     </Link>
   );

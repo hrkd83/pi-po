@@ -916,7 +916,7 @@ function PocketScreenContent({
     <View
       accessible
       accessibilityRole="image"
-      accessibilityLabel="pi-po（ピーポ）"
+      accessibilityLabel="pi-po（ピポ）"
     >
       <SvgXml xml={piPoLogoSvg} width={119} height={34} />
     </View>
@@ -1366,7 +1366,7 @@ function PocketScreenContent({
               <View
                 accessible
                 accessibilityRole="image"
-                accessibilityLabel="pi-po（ピーポ）"
+                accessibilityLabel="pi-po（ピポ）"
               >
                 <SvgXml xml={piPoWordmarkSvg} width={123} height={51} />
               </View>

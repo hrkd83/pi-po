@@ -1,4 +1,4 @@
-# pi-po（ピーポ）
+# pi-po（ピポ）
 
 <img src="docs/brand/pi-po-wordmark.svg" alt="pi-po の文字ロゴ" height="72" /> &nbsp;&nbsp;&nbsp; <img src="docs/brand/pi-po-icon.svg" alt="pi-po のアプリアイコン" width="72" height="72" />
 

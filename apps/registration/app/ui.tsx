@@ -5,7 +5,7 @@ export type Notify = (message: string, error?: boolean) => void;
 
 export function Brand() {
   return (
-    <a className="brand" href="/setup/" aria-label="pi-po（ピーポ）初回登録">
+    <a className="brand" href="/setup/" aria-label="pi-po（ピポ）初回登録">
       <img src={piPoLogo} width="126" height="36" alt="pi-po" />
       <small>初回登録</small>
     </a>
