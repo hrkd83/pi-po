@@ -1,0 +1,33 @@
+name: Public data check
+
+on:
+  pull_request:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Public data check
+    if: github.event_name != 'push' || !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Test public data checks
+        run: node --test tests/public-data.test.mjs
+      - name: Check the resulting tree
+        run: node scripts/check-public-data.mjs tree HEAD
+      - name: Check commits included in the change
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.after }}
+        run: node scripts/check-public-data.mjs range "$BASE_SHA" "$HEAD_SHA"
