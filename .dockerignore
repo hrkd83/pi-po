@@ -18,6 +18,7 @@ tests
 docs
 .pnpm-store
 .pocket-local
+.local/
 **/.env*
 **/*.p8
 **/*.p12

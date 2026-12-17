@@ -1180,7 +1180,7 @@
         <a class="chapter" href="#byod" aria-label="個人端末の情報保護"><span class="chapter-full">個人端末の保護</span><span class="chapter-short">端末</span></a>
         <a class="chapter" href="#api" aria-label="API"><span class="chapter-full">API</span><span class="chapter-short">API</span></a>
         <a class="chapter" href="#infra" aria-label="インフラ・構成"><span class="chapter-full">インフラ・構成</span><span class="chapter-short">構成</span></a>
-        <a class="chapter" href="#deploy" aria-label="デプロイ戦略"><span class="chapter-full">デプロイ戦略</span><span class="chapter-short">配布</span></a>
+        <a class="chapter" href="#deploy" aria-label="Azureへの配備手順"><span class="chapter-full">Azureへの配備手順</span><span class="chapter-short">配備</span></a>
         <a class="chapter" href="#identity" aria-label="名前とロゴ"><span class="chapter-full">名前とロゴ</span><span class="chapter-short">ロゴ</span></a>
       </nav>
       <button class="print-button" id="print" type="button" hidden>印刷</button>
@@ -1730,6 +1730,7 @@
               <div><dt><code>infra/</code></dt><dd><code>bicep</code> ／ <code>nginx</code></dd></div>
             </dl>
             <p>JavaScriptはpnpm workspace、Pythonはuv</p>
+            <p><a href="public-data-check.md">機微情報の検査</a>はGitフックとGitHub Actionsで実行。</p>
           </section>
         </div>
         <dl class="sys-facts">
@@ -1740,54 +1741,54 @@
       </section>
       <section class="slide" id="deploy" aria-labelledby="deploy-title">
         <header class="slide-header">
-          <h2 id="deploy-title" tabindex="-1">デプロイ戦略</h2>
-          <p class="headline">個人のAzureで数時間。<em>次は会社のAzureへ。</em></p>
-          <p class="summary">個人環境での試験は本人1名に限定する。確認後はすぐに撤去し、会社のドメインでパスキーを登録し直す。検証データや秘密鍵は引き継がない。</p>
+          <h2 id="deploy-title" tabindex="-1">Azureへの配備手順</h2>
+          <p class="headline">公開ホストを決め、<em>同期したアカウントで登録する。</em></p>
+          <p class="summary">AzureとMicrosoft Entra IDが同一テナントにある構成。Container Appsの既定のHTTPSホストを、OIDCの戻り先、パスキーのRP ID、スマホアプリの接続先に使う。</p>
         </header>
 
         <div class="deploy-flow">
           <section class="deploy-lane" aria-labelledby="deploy-api-lane">
             <header class="deploy-lane-label">
-              <h3 id="deploy-api-lane">個人のAzure</h3>
-              <p>1人 · 数時間</p>
+              <h3 id="deploy-api-lane">配備の準備</h3>
+              <p>Container Apps・Entra ID・DB</p>
             </header>
             <ol class="deploy-steps deploy-steps-server" role="list">
               <li>
-                <strong>本人の台帳を登録済み</strong>
-                <p>本人1名。自動SCIMは無効。ゲートウェイで関連付けファイルと登録案内（/、/enroll）を直接配信</p>
+                <strong>接続先とイメージを用意</strong>
+                <p>ACRとPostgreSQLに届くContainer Apps環境を選び、配備する4イメージをダイジェストで指定</p>
               </li>
               <li>
-                <strong>iPhoneで初回登録</strong>
-                <p>Entra認証、QR発行、パスキーでのログインと通知先登録を確認。PCの6桁照合画面は未確認</p>
+                <strong>ゲートウェイを起動</strong>
+                <p>既定のHTTPSホストで <code>/_pocket/gateway-health</code> の応答を確認</p>
               </li>
               <li>
-                <strong>自分宛てに発信</strong>
-                <p>管理Webで公開。iPhoneでPush受信、通知からの遷移、既読、再ログインと画面保護を確認</p>
+                <strong>EntraのWebアプリを登録</strong>
+                <p>戻り先は <code>/api/entra/callback</code>。現行APIには証明書またはシークレットを設定</p>
               </li>
               <li>
-                <strong>確認後すぐに撤去</strong>
-                <p>専用リソースグループを削除。複数人の試験は会社のAzureで実施</p>
+                <strong>DB移行ジョブを実行</strong>
+                <p>移行用ロールでAlembicを実行し、完了を確認してAPIとワーカーにDBの実行権限を用意</p>
               </li>
             </ol>
           </section>
 
           <section class="deploy-lane deploy-lane-mobile" aria-labelledby="deploy-mobile-lane">
             <header class="deploy-lane-label">
-              <h3 id="deploy-mobile-lane">会社のAzure</h3>
-              <p>ステージング → 本番</p>
+              <h3 id="deploy-mobile-lane">起動と動作確認</h3>
+              <p>Web・API・スマホアプリ</p>
             </header>
             <ol class="deploy-steps deploy-steps-mobile" role="list">
               <li>
-                <strong>会社用に新規構築</strong>
-                <p><code>main.bicep</code> と <code>staging.bicepparam</code> を使用。APIとワーカーは別々のContainer Appsで稼働</p>
+                <strong>API・ワーカー・両Webを起動</strong>
+                <p>APIのDB接続、登録Web <code>/setup/</code>、管理Web <code>/admin/</code> を確認</p>
               </li>
               <li>
-                <strong>複数人で受け入れ試験</strong>
-                <p>自動SCIM、初回登録、管理権限、グループチャット、未読者への再通知と利用停止を確認</p>
+                <strong>SCIMでアカウントを同期</strong>
+                <p>Entraに <code>/scim/v2</code> と専用Bearerを設定し、対象アカウントの台帳への反映を確認</p>
               </li>
               <li>
-                <strong>社内経路の遮断試験</strong>
-                <p>Entra・SCIM・社内VPN・社内メールを遮断。再ログイン、発信、受信、会話が続けられるか確認</p>
+                <strong>パスキー登録と発信を確認</strong>
+                <p>PCでSSO、スマホで鍵を作成、PCで照合・承認。パスキーで再ログインし、発信から既読まで確認</p>
               </li>
             </ol>
           </section>
@@ -1795,16 +1796,16 @@
 
         <dl class="deploy-notes">
           <div>
-            <dt>次回版のiPhone接続診断</dt>
-            <dd>ホストとAppleの識別子はGit管理外の設定に分離。検証版で公開ホストを明示し、RP ID・APIの接続先と一致した場合だけApple CDNと照合。</dd>
+            <dt>フェデレーション資格情報（FIC）</dt>
+            <dd>API専用マネージドIDでOIDCのコードを交換するにはAPIとBicepの改修が必要。SCIMのフェデレーションにも別途実装が必要。</dd>
           </div>
           <div>
-            <dt>ビルド4をAd Hoc配布 · QRは24時間</dt>
-            <dd>アプリID一致でもAS1004-Rが発生。原因は未確定。次回版ではパスワード管理アプリのロック解除を案内。</dd>
+            <dt>確認済みの範囲</dt>
+            <dd>個人Azureでは登録済みiPhoneのログインと通知先登録を確認。上記構成での配備・初回登録の通し試験は未実施。</dd>
           </div>
           <div>
-            <dt>会社環境の規模とリリース</dt>
-            <dd>個人検証のコスト制約は適用しない。アプリ単位で切替・切り戻し。モバイルは将来EAS Build／Submitで配布予定。</dd>
+            <dt>設定値と確認方法</dt>
+            <dd><a href="setup/README.md">Azureへの配備手順</a>・<a href="setup/03-entra.md">Microsoft Entra IDの設定</a>・<a href="prototype-acceptance.md">受け入れ試験</a></dd>
           </div>
         </dl>
       </section>

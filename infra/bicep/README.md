@@ -1,32 +1,34 @@
 # pi-po の Azure 配備
 
+Container Apps の既定の HTTPS ホストでゲートウェイを公開し、Entra の Web アプリと SCIM の接続先を設定します。API の OIDC クライアント認証には証明書またはシークレットを使えます。API 専用マネージド ID によるフェデレーション資格情報（FIC）の利用には、API と Bicep の追加実装が必要です。[Azure 配備手順](../../docs/setup/README.md)・[Microsoft Entra ID の設定](../../docs/setup/03-entra.md)
+
 ## 失効処理を含むAPIの更新
 
 既存DBには、SCIMの書き込みとログインを一時停止して旧APIへの流入を止めたうえで、更新版の移行ジョブを先に適用します。`0003_revoke_passkeys` はSCIMで無効化・削除された社員の公開鍵と、監査履歴から判定できる復帰前の公開鍵を消去します。手動停止だけの鍵は維持します。対象者のセッションと通知先は解除されます。移行後は失効処理を備えたAPIで再開し、失効を扱えない旧版への切り戻しは避けてください。社員登録Web、管理Web、NGINX、iPhoneアプリはこの変更に伴う再ビルドが不要です。
 
-## 会社の標準構成
+## 基盤も作成する場合の Bicep 設定
 
-会社の環境は `main.bicep` と `environments/staging.bicepparam` または `environments/prod.bicepparam` で構築します。VNet、Azure Database for PostgreSQL、ACR、監視基盤を含み、API と worker は別の Container Apps として各1台以上で稼働します。個人の検証環境やその鍵は使いません。
+VNet、Azure Database for PostgreSQL、ACR、監視基盤も同じ配備で作成する場合は [main.bicep](main.bicep) を使います。配備先に合わせて [パラメーターファイル](environments/) を一つ選び、リージョン、アドレス範囲、SKU を確認します。API と worker は別の Container Apps として各1台以上で稼働します。
 
-1. 各環境の `POCKET_DB_ADMIN_PASSWORD` とネットワーク設定で基盤を用意し、4イメージを ACR に格納します。API と移行用の DB 接続 URI は `sslmode=verify-full` を指定し、`POCKET_DATABASE_URL` と `POCKET_MIGRATION_DATABASE_URL` に分けます。
+1. 配備先の `POCKET_DB_ADMIN_PASSWORD` とネットワーク設定で基盤を用意し、4イメージを ACR に格納します。API と移行用の DB 接続 URI は `sslmode=verify-full` を指定し、`POCKET_DATABASE_URL` と `POCKET_MIGRATION_DATABASE_URL` に分けます。
 2. `POCKET_IMAGE_DIGEST` で移行ジョブを用意し、手動実行の成功を確認します。初回は `POCKET_DEPLOY_API` と `POCKET_DEPLOY_WORKER` を既定の `false` にします。
-3. 両方を `true` にし、公開ホスト、証明書、各 Web と gateway のダイジェスト、以下の認証・配信設定を渡して稼働させます。
+3. 両方を `true` にし、公開ホスト、各 Web と gateway のダイジェスト、独自ドメインを使う場合は TLS 証明書、以下の認証・配信設定を渡して稼働させます。
 
-| 設定 | staging・prod 共通の環境変数 |
+| 設定 | 環境変数 |
 | --- | --- |
 | Entra OIDC | `POCKET_ENTRA_TENANT_ID`、`POCKET_ENTRA_CLIENT_ID` と、X.509 公開証明書と対応する RSA 秘密鍵を1つにした `POCKET_ENTRA_CLIENT_PEM`。API だけにファイルとしてマウントします。従来の `POCKET_ENTRA_CLIENT_SECRET` との同時指定はできません。 |
-| 社員同期・iPhone | `POCKET_SCIM_TOKEN`、`POCKET_ENTRA_ADMIN_OBJECT_IDS`、`POCKET_IOS_APP_IDS` を会社の設定に合わせます。 |
+| 社員同期・iPhone | `POCKET_SCIM_TOKEN`、`POCKET_ENTRA_ADMIN_OBJECT_IDS`、`POCKET_IOS_APP_IDS` を配備先の設定に合わせます。 |
 | APNs | `POCKET_APNS_KEY_PEM`（.p8 全文）、`POCKET_APNS_KEY_ID`、`POCKET_APNS_TEAM_ID`、`POCKET_APNS_BUNDLE_ID`、`POCKET_APNS_ENVIRONMENT`（`sandbox` または `production`）。鍵を省略すると Push 無効です。API には有効状態、環境、Bundle ID のみ渡し、秘密鍵は worker だけにマウントします。 |
 
-PEM は改行を保ったまま CI の機密変数などから渡します。`build-params` の生成物には機密値が含まれるため、共有・保存しないでください。両環境のテンプレートとパラメーターのコンパイルをローカルで確認済みです。実際の Azure への適用と動作確認は未実施です。
+PEM は改行を保ったまま CI の機密変数などから渡します。`build-params` の生成物には機密値が含まれるため、共有・保存しないでください。このテンプレートとパラメーターのコンパイルは確認済みです。この構成の Azure への適用と動作確認は未実施です。
 
 ## 一時的な iPhone 検証用の最小構成
 
-個人の Azure では、Japan East の検証専用リソースグループに `pilot-foundation.bicep`、次に `pilot.bicep` を増分モードで適用します。会社の環境から独立しています。ACR と権限付与、公開 DNS、TLS 証明書、Entra・Apple は別管理です。
+個人の Azure では、Japan East の検証専用リソースグループに `pilot-foundation.bicep`、次に `pilot.bicep` を増分モードで適用します。ACR と権限付与、公開 DNS、TLS 証明書、Entra・Apple は別管理です。
 
 ### 登録済みiPhone 1台への配布
 
-`pilot-download.bicep` は個人用リソースグループに一時ストレージと匿名アクセス無効の `adhoc` コンテナを作ります。会社環境のデプロイには含めません。
+`pilot-download.bicep` は個人用リソースグループに一時ストレージと匿名アクセス無効の `adhoc` コンテナを作ります。このテンプレートは端末への一時配布に使います。
 
 1. 配布証明書と端末を指定したAd HocプロファイルでIPAを署名します。Bundle ID、`webcredentials`、`aps-environment=production` と、アプリに含まれるAPIのホストを確認します。
 2. [設定例](../../.env.iphone.example)を基にGit管理外の `.env.iphone` を用意し、公開検証用のホスト名を `POCKET_RP_DOMAIN` と `POCKET_PILOT_CDN_HOST` に指定します。Appleの `APNS_TEAM_ID`、`APNS_BUNDLE_ID`、`APNS_ENVIRONMENT` も指定します。リポジトリ直下で `source scripts/iphone-env.sh` を実行し、`scripts/check-iphone-association.py <署名済みIPAのパス>` で署名済みのApp ID・関連ドメインと、公開サイト・Apple CDNの関連付けファイル（AASA）を照合します。実機上の取得状況は別に確認します。照合後、IPA、マニフェスト、インストール用HTMLを登録します。配布用QRから開くページと各ファイルには、発行から24時間有効なHTTPSの読み取り専用リンクを使います。配布用QRやリンクをログやリポジトリに保存しません。
@@ -80,5 +82,5 @@ PEM は改行を保ったまま CI の機密変数などから渡します。`bu
 - 個人Azureの初回配備ではDB移行と本人1名の台帳作成、4アプリ配備、ゲートウェイ経由の両WebとDB接続、Entraへの転送、Apple CDNでの関連付けファイル取得を確認しました。
 - 再配備では移行ジョブで `0003_revoke_passkeys` の適用に成功し、増分デプロイでAPI・ワーカー、社員登録Web、管理Webを更新しました。既存のゲートウェイを含めて4アプリの準備完了を確認しました。両Web、DB接続、Entraへの転送、Apple CDNの関連付けファイルを確認し、個人検証で無効にしたSCIMはHTTP 503を返しました。
 - 登録済みの検証用iPhone 1台向けに pi-po 0.1.0（ビルド4）をAd Hoc署名し、アプリと同梱の11個のフレームワークの署名を検証しました。IPA、マニフェスト、配布ページの匿名取得が拒否されることと、配布ファイルのハッシュとMIMEタイプの一致を確認し、24時間有効な配布用QRを発行しました。ビルド3はP01で作成処理が中断しました。ビルド4の実機診断ではアプリID一致とAS1004-Rを確認しました。その後、同じホストで登録済みパスキーによるログインと通知先の登録に成功しました。管理WebからのPushの実受信は未確認です。診断追加によるAzureのリソース変更はありません。
-- 個人検証用の `pilot.bicep` は、ゲートウェイでAASAを `iosAppIds` から生成して直接配信します。API起動待ちを避け、ゼロスケールは維持します。`/` と `/enroll` はブラウザ向けの静的な案内で、QRを消費しません。ローカルのExpo Webプレビューや会社向け構成は変更しません。
+- 個人検証用の `pilot.bicep` は、ゲートウェイでAASAを `iosAppIds` から生成して直接配信します。API起動待ちを避け、ゼロスケールは維持します。`/` と `/enroll` はブラウザ向けの静的な案内で、QRを消費しません。
 - 配布リンクの期限切れやスケールゼロだけでは、ロードバランサー、固定IP、DBストレージ等の費用は止まりません。

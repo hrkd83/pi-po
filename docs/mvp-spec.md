@@ -23,7 +23,7 @@ pi-poは、**IT部門から全社員に、IT環境の稼働状況と新しい機
 
 アプリ名、アイコン、パスキー登録時のサービス名（RP名）、プッシュ通知のタイトルを変更し、既存のRP ID、アプリ識別子、内部パッケージ名、DB名、配信パスは維持する。表示名の変更だけでパスキーの再登録は発生しない。会社用にRP IDを変更する場合は新しいパスキーを登録する。
 
-### 現行プロトタイプと確認範囲
+### 現在の実装と確認範囲
 
 | 項目 | ローカルの実装・検証 | 残る実装・検証 |
 | --- | --- | --- |
@@ -41,7 +41,7 @@ pi-poは、**IT部門から全社員に、IT環境の稼働状況と新しい機
 | --- | --- |
 | **Mac・ローカル確認済み** | OrbStackでComposeを起動し、動作と1分後の自動停止を確認した。Macは外部に公開せず、Cloudflare Tunnelも使わない。自動停止はローカルの試験結果で、Azureの撤去は別に行う。 |
 | **個人Azure・再配備済み** | 東日本の非公開PostgreSQL 17（B1ms、32 GiB）で本人1名の台帳を維持し、移行ジョブが成功。APIとワーカー、社員登録Web、管理Webを更新し、既存のゲートウェイを含む4アプリの準備完了を確認。両WebとDBの疎通、Entraへの転送、Appleの関連付けを確認した。自動SCIMは無効（503）。共用ACRの検証用4リポジトリへの読み取り権限は撤去時に失効させる。 |
-| **会社Azure・次段階** | 会社のドメイン・Entra・DB・認証情報でステージングを新規構築。自動SCIM、複数人での権限・チャット・未読者再通知、利用停止、障害・負荷・切り戻しを検証する。個人環境のコスト制約を適用しない。 |
+| **配備先で確認する項目** | ACA既定のHTTPSホストで、自動SCIM、初回登録、複数人での権限・チャット・未読者への再通知、利用停止、障害時の動作、負荷と切り戻しを確認する。 |
 | **Android・次段階** | Expoの共通実装を維持し、FCMを追加して会社環境で実機確認する。iPhoneとは別に結果を記録する。 |
 
 **個人環境の本人確認。** 検証用Entraに単一テナントのWebアプリ、公開証明書、HTTPSのコールバックURIを登録済み。Azure Container Appsの既定のゲートウェイFQDNを `.env.iphone` の `POCKET_RP_DOMAIN` に設定し、[scripts/iphone-env.sh](../scripts/iphone-env.sh) で読み込む。OIDCの戻り先、API、パスキーのRP ID、iPhoneのAssociated Domainsを同じホストに揃えた。`/api/entra/start` からEntraへのリダイレクトとPKCE（S256）、デモ無効、自動SCIM無効（503）を確認。検証テナントでの本人確認、社員台帳との照合、登録用QRの発行とスマホによる作成要求の受付まで確認した。登録済みパスキーによるログインと通知先登録も確認した。端末での保存と6桁照合・PC承認の画面操作は個別に確認していない。
@@ -118,7 +118,7 @@ SCIMの `active=false` や削除、pi-poでの手動停止を受けたら、pi-p
 
 **OIDCの実装境界。** ブラウザからFastAPIの `/api/entra/start` を開き、Entraへリダイレクトする。FastAPIが認可コードフロー（PKCE S256）のコード交換と、`state`、`nonce`、IDトークンの署名・発行者・対象・有効期限・テナントを検証する。登録画面には短時間のHttpOnly Cookieを使う。EntraのIDトークンは本人確認に使い、パスキー登録後のアプリセッションはpi-poが発行する。[MicrosoftのOIDC](https://learn.microsoft.com/en-us/entra/identity-platform/v2-protocols-oidc)、[認可コードフロー](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow)
 
-**コード交換時のクライアント認証。** 証明書方式では公開証明書をEntraのアプリ登録に追加する。FastAPIだけに証明書と対応するRSA秘密鍵をまとめたPEMを読み取り専用で渡し、`ENTRA_CLIENT_PEM_FILE` で指定する。トークンエンドポイント宛てに有効期間5分の `client_assertion` をPS256で署名する。個人Azureでは `entraClientPem` をAPIの `/run/entra/client.pem` にマウントする。会社環境では `POCKET_ENTRA_CLIENT_PEM` を用いる。別の構成では従来の `ENTRA_CLIENT_SECRET` 方式も使える。両方の同時設定は起動時に拒否する。ローカルで署名検証と資格情報の切り替えを試験済み。個人Azureでも検証テナントでのコード交換から、社員台帳の照合とQR発行まで確認した。
+**コード交換時のクライアント認証。** 証明書方式では公開証明書をEntraのアプリ登録に追加する。FastAPIだけに証明書と対応するRSA秘密鍵をまとめたPEMを読み取り専用で渡し、`ENTRA_CLIENT_PEM_FILE` で指定する。トークンエンドポイント宛てに有効期間5分の `client_assertion` をPS256で署名する。個人Azureでは `entraClientPem` をAPIの `/run/entra/client.pem` にマウントする。配備テンプレートで証明書を選ぶ場合は `POCKET_ENTRA_CLIENT_PEM` を用いる。別の構成では従来の `ENTRA_CLIENT_SECRET` 方式も使える。両方の同時設定は起動時に拒否する。ローカルで署名検証と資格情報の切り替えを試験済み。個人Azureでも検証テナントでのコード交換から、社員台帳の照合とQR発行まで確認した。
 
 **登録のやり直し。** ブラウザがHTMLを要求した場合、`/api/entra/start`・`/api/entra/callback` での認証エラーは登録用Cookieを破棄して `/setup/?error=…` に303で戻す。接続障害（`unavailable`）、本人確認の未完了（`identity`）、利用対象外（`employee`）を区別し、再試行やIT部門への問い合わせを案内する。元の認可コードや外部エラーの詳細は転送しない。APIクライアントには元のHTTPステータスとJSONを返す。
 
@@ -150,11 +150,11 @@ SCIMの `active=false` や削除、pi-poでの手動停止を受けたら、pi-p
 
 ## アーキテクチャと技術標準
 
-以下を初版の実装方針とする。現行プロトタイプはExpo Router、React Router Framework Mode、FastAPI、PostgreSQLで構成する。Azure環境はBicepで定義し、ローカルではDocker Composeを使う。
+以下を初版の実装方針とする。現行のアプリはExpo Router、React Router Framework Mode、FastAPI、PostgreSQLで構成する。Azure環境はBicepで定義し、ローカルではDocker Composeを使う。
 
 ### 実行構成
 
-以下は会社のステージング・本番の構成。個人検証の間だけAPIとワーカーを同じContainer Appで動かし、自動SCIMを無効にする。
+公開ゲートウェイ、社員登録Web、管理Web、API、ワーカーを1つのContainer Apps環境に配備する。既定のHTTPSホストを公開入口とし、APIとワーカーはPostgreSQLに接続する。個人AzureでのiPhone検証ではAPIとワーカーを同じContainer Appに配置し、自動SCIMを無効にした。
 
 ```mermaid
 flowchart LR
@@ -166,7 +166,7 @@ flowchart LR
     Browser -->|初回本人確認| Entra
     API -->|OIDCのコード交換| Entra
     Entra[Entra ID] -->|SCIM| Gateway
-    API -->|VNet / TLS| DB[(PostgreSQL)]
+    API -->|TLS| DB[(PostgreSQL)]
     Worker[Container Apps / ワーカー] -->|認証データ整理・配信待ち処理| DB
     Worker -->|HTTP/2| APNs[APNs]
     APNs -->|iPhone| Mobile
@@ -179,7 +179,7 @@ flowchart LR
 | **業務DB** | 初版の基準は **Azure Database for PostgreSQL Flexible Server**。台帳・利用資格、パスキー公開鍵、セッション、公式発信・閲覧、グループ権限、チャット履歴、配信待ち、監査記録を保存する。APIとワーカーは `asyncpg` からVNet内のプライベート接続とTLSを使う。申請機能でAlways Encryptedが必須になった時点で、申請データの保存先としてAzure SQL Databaseと対応ドライバーを検証する。[PostgreSQLのプライベート接続](https://learn.microsoft.com/en-us/azure/postgresql/network/concepts-networking-private) |
 | **チャット履歴・新着配信** | 初版はPostgreSQLを基準とし、履歴はカーソルで取得する。負荷試験で公式発信とチャットの応答時間を測り、履歴を分離する場合の第一検証候補を **Azure Cosmos DB for NoSQL** とする。リアルタイム配信を追加する場合は **Azure Web PubSub** を候補にし、イベントを受けたクライアントが認可済みのpi-po APIから本文を取得する。利用停止やメンバー除外時の配信権限も確認する。[Cosmos DBのパーティション](https://learn.microsoft.com/en-us/azure/cosmos-db/partitioning)・[Web PubSubの権限管理](https://learn.microsoft.com/en-us/azure/azure-web-pubsub/concept-service-internals) |
 | **Push・配信待ち** | アプリは `expo-notifications` でiPhoneの端末トークンを取得する。APIは公開と配信待ちを同じDBトランザクションで保存し、ワーカーがAPNsへ直接送信する。Android用のFCMは次段階で実装する。負荷や配信遅延に応じてAzure Service Busを検討する。[Expoの直接配信](https://docs.expo.dev/push-notifications/sending-notifications-custom/) |
-| **SCIM** | FastAPIで `/scim/v2` を提供する。ローカル試作では既存のUser登録・検索・更新・停止とデータ形式を引き継ぐ。初版はEntra 1テナントのUser同期を対象とし、属性マッピングと既存アカウントへのひも付けを検証テナントで確認する。[MicrosoftのSCIM実装ガイド](https://learn.microsoft.com/en-us/entra/identity/app-provisioning/use-scim-to-provision-users-and-groups) |
+| **SCIM** | FastAPIで `/scim/v2` を提供する。ローカル環境では既存のUser登録・検索・更新・停止とデータ形式を引き継ぐ。初版はEntra 1テナントのUser同期を対象とし、属性マッピングと既存アカウントへのひも付けを検証テナントで確認する。[MicrosoftのSCIM実装ガイド](https://learn.microsoft.com/en-us/entra/identity/app-provisioning/use-scim-to-provision-users-and-groups) |
 | **監視・配布・復元** | イメージはAzure Container Registry、シークレットの原本はAzure Key Vault。BicepはLog Analyticsへのログ連携を定義する。Application InsightsとSCIM・配信滞留の監視は今後構成する。DBの自動バックアップと時点復元を使い、実運用ではリージョンと予算に応じてゾーン冗長を検討する。iOSはApp Storeの非掲載配布、管理外AndroidはGoogle Playを候補とする。[Container Appsの信頼性](https://learn.microsoft.com/en-us/azure/container-apps/disaster-recovery)、[Appleの非掲載配布](https://developer.apple.com/support/unlisted-app-distribution/)、[Expoのストア提出](https://docs.expo.dev/deploy/submit-to-app-stores/) |
 
 ### iPhoneのPush配信
@@ -229,9 +229,9 @@ packages/
 infra/bicep/
   pilot-foundation.bicep     # 個人用の一時基盤
   pilot.bicep                # 個人用の4アプリと移行用Job
-  main.bicep                 # 会社のステージングと本番
+  main.bicep                 # VNet、PostgreSQL、ACRとアプリの配備
   modules/
-  environments/              # staging.bicepparam、prod.bicepparam
+  environments/              # main.bicep のパラメーターファイル
 infra/nginx/                 # 公開ゲートウェイと各Webの静的配信
 Dockerfile                   # API・ゲートウェイ・各Webの個別ターゲット
 docs/
@@ -317,27 +317,30 @@ WebはそれぞれのSPA（`ssr: false`）の `index.html` と静的アセット
 4. **iPhoneへの配布。** AzureのゲートウェイとApple CDNの両方で、関連付けファイルの `webcredentials.apps` が署名したアプリの識別子と一致した。[pilot-download.bicep](../infra/bicep/pilot-download.bicep) で作成した非公開Blobに、Ad Hoc署名済みIPA、配布マニフェスト、インストールページを保存。各ファイルで匿名取得の拒否と24時間限定の読み取り専用HTTPSリンクでの内容一致を確認し、配布用QRを発行した。期限内はリンクを知る人がダウンロードできるため、本人以外に共有しない。配布用QRはiPhoneの標準カメラ、PCの初回登録用QRはpi-poアプリで読み取る。
 5. **撤去。** 確認後すぐに、検証用DNS・資格情報と専用のACRトークン・スコープマップを整理し、対象を確認して専用リソースグループを削除する。共用ACRは残す。Azure管理のリソースグループを直接変更せず、撤去後に残存リソースを確認する。
 
-#### 会社のAzureに配備する標準構成
+#### Container Appsへの配備
 
-- **IaCはBicep。** `infra/bicep/main.bicep` はリソースグループを対象とし、ネットワーク、データ、Container Apps、監視をモジュールで組み立てる。`infra/bicep/environments/staging.bicepparam` と `prod.bicepparam` で各環境の差分を管理する。VNet、PostgreSQL、ACR、監視を会社側に用意し、APIとワーカーは各1台以上の別々のContainer Appsとして動かす。[Bicepモジュール](https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/modules)・[パラメーターファイル](https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/parameter-files)
-- **障害試験。** Entraや社内ネットワークへの経路を切り、登録済み社員とIT部門が新しくログインして読み書きできることを確認する。既存のDB接続を切った後も試す。再起動・増設までを保証範囲に含める場合は、ACRからのイメージ取得とシークレット解決も合わせて試す。[コンテナのマネージドIDによるイメージ取得](https://learn.microsoft.com/en-us/azure/container-apps/managed-identity-image-pull)
+[配備手順](setup/README.md)に従い、既存のACRとPostgreSQLに接続できるContainer Apps環境を選ぶ。ゲートウェイの既定のHTTPSホストを確認し、Entraの戻り先、WebAuthnのRP ID、モバイルアプリの接続先を揃える。既存リソースを指定して段階的に配備するテンプレートは追加作業となる。VNet・PostgreSQL・ACRもまとめて作成する場合は [main.bicep](../infra/bicep/main.bicep) と[パラメーターファイル](../infra/bicep/environments/)を使う。
 
-### デプロイ戦略
+**障害試験。** Entraや社内ネットワークへの経路を切り、登録済み社員とIT部門が新しくログインして読み書きできることを確認する。既存のDB接続を切った後も試す。再起動・増設までを保証範囲に含める場合は、ACRからのイメージ取得とシークレット解決も合わせて試す。[コンテナのマネージドIDによるイメージ取得](https://learn.microsoft.com/en-us/azure/container-apps/managed-identity-image-pull)
 
-- **会社環境。** 会社のAzureではステージングと本番を分ける。Azureの各環境に専用のDB、公開ドメイン、パスキーのRP ID、Entra接続を持たせる。ステージングではEntraの検証テナントと検証用端末で、初回登録・再ログイン・社員同期・発信・チャット・通知を確認する。
-- **CI/CD。** [CI](../.github/workflows/ci.yml) でAPIのRuff・Pyright・pytest（使い捨てPostgreSQL 17で失効と移行も試験）、OpenAPI生成型の一致、フロントのLint・型チェックとモバイルのJest、個人用Bicep 2本、会社用Bicepとステージング・本番用パラメーターのコンパイル、Composeのビルド・疎通と両Webの個別置換を確認する。ACRへの発行と昇格はAzure用の運用手順とする。インフラの適用前にはBicepの `what-if` で差分を確認する。社員登録Web、管理Web、公開ゲートウェイ、APIを別のイメージとしてACRに登録し、更新対象のイメージをステージングから本番へ同じダイジェストで昇格する。[Bicepのwhat-if](https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/deploy-what-if)
-- **DB移行。** 各環境でリリースを直列化し、Alembicを専用のContainer Apps Jobで一度実行してから新リビジョンへ切り替える。スキーマの追加、利用するコードへの切り替え、旧項目の削除を別リリースに分け、切り戻し期間は新旧リビジョンの読み書きを成立させる。DBの復元はデータ障害時の復旧手順として扱う。[Container Apps Jobs](https://learn.microsoft.com/en-us/azure/container-apps/jobs)
+### 配備とリリース
+
+- **配備単位。** 公開ゲートウェイ、社員登録Web、管理Web、APIを別々のイメージとしてACRに登録し、使用するダイジェストを固定する。ワーカーとDB移行ジョブはAPIと同じイメージを使う。
+- **認証と台帳同期。** Azureと同一テナントで単一テナントのWebアプリを登録し、ゲートウェイの公開ホストを使ってOIDCの戻り先を設定する。現行APIのクライアント認証は証明書またはシークレットに対応する。API専用UAMIを信頼するフェデレーション資格情報（FIC）を使うには、APIとBicepへの追加実装が必要。API起動後に専用Bearerで[SCIMを設定](setup/05-provisioning.md)し、検証ユーザーを同期してから初回SSO・パスキー登録を確認する。SCIMのフェデレーションには別途実装が必要。この構成での配備・通し試験は未実施。[Microsoft Entra IDの設定](setup/03-entra.md)
+- **ビルドと検証。** [CI](../.github/workflows/ci.yml) でAPIのRuff・Pyright・pytest、OpenAPIの生成型、フロントエンドのLint・型チェックとモバイルのJest、Bicepテンプレートとパラメーターファイルのコンパイル、Composeのビルド・疎通と両Webの個別置換を確認する。CIは配備を実行しない。インフラを適用する前にBicepの `what-if` で対象リソースと差分を確認する。[Bicepのwhat-if](https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/deploy-what-if)
+- **公開前の検査。** Gitフックがステージ内容・コミット情報・送信履歴を検査する。GitHub ActionsでもpushとPRに含まれるコミットと最終ツリーを確認する。[機微情報チェック](public-data-check.md)
+- **DB移行。** 配備先でリリースを直列化し、Alembicを専用のContainer Apps Jobで一度実行してから新リビジョンへ切り替える。スキーマの追加、利用するコードへの切り替え、旧項目の削除を別リリースに分け、切り戻し期間は新旧リビジョンの読み書きを成立させる。DBの復元はデータ障害時の復旧手順として扱う。[Container Apps Jobs](https://learn.microsoft.com/en-us/azure/container-apps/jobs)
 - **WebとAPIのリリース。** 社員登録Web、管理Web、公開ゲートウェイ、APIごとにリビジョンを作る。対象アプリの新リビジョンを検証し、そのアプリのトラフィックを切り替える。監視期間中は旧リビジョンを保持し、異常時は対象アプリのトラフィックを旧リビジョンへ戻す。WebのHTMLは毎回再検証し、ハッシュ付きアセットはキャッシュする。[Container AppsのBlue/Greenデプロイ](https://learn.microsoft.com/en-us/azure/container-apps/blue-green-deployment)・[Viteのビルド後の読込エラー対策](https://vite.dev/guide/build.html#load-error-handling)
-- **会社環境の資格情報。** `POCKET_ENTRA_CLIENT_PEM` はAPIだけに、`POCKET_APNS_KEY_PEM` はワーカーだけにマウントする。APIとワーカーでAPNsの有効状態・環境・Bundle IDを揃える。SCIMの専用トークンやDBの接続URIを環境別に保護し、機密値が入ったパラメーターの生成物を共有しない。
-- **会社環境のワーカー。** 別のContainer Appとして稼働し、期限切れの認証データを整理し、配信有効時にはAPNsに送信する。処理中のメッセージを再取得した際は配信IDで重複を抑える。切り替え後はAPIのエラー率、パスキーログイン、配信待ち件数を確認する。
-- **会社環境のモバイル配布計画。** EAS Build／SubmitでiOS・Androidを個別に署名・配布する。TestFlight／Google Play内部テストで実機検証し、本番配布へ進める。モバイルは更新時期が社員ごとに異なるため、旧版が利用される間はAPI互換を維持する。ネイティブ変更は新しい署名済みビルドで配布する。EAS Updateを使う場合は、同じ `runtimeVersion` に互換のあるJSとアセットを対象とし、更新配信先に接続できなくても同梱版または取得済みの版で起動できるようにする。[Expoのストア提出](https://docs.expo.dev/deploy/submit-to-app-stores/)・[Expoのランタイム互換性](https://docs.expo.dev/eas-update/runtime-versions/)・[Expo Updateの起動時の動作](https://docs.expo.dev/eas-update/how-it-works/)
+- **配備テンプレートの資格情報。** `POCKET_ENTRA_CLIENT_PEM` はAPIだけに、`POCKET_APNS_KEY_PEM` はワーカーだけにマウントする。APIとワーカーでAPNsの有効状態・環境・Bundle IDを揃える。SCIMの専用トークンやDBの接続URIを環境別に保護し、機密値が入ったパラメーターの生成物を共有しない。
+- **ワーカー。** 別のContainer Appとして稼働し、期限切れの認証データを整理し、配信有効時にはAPNsに送信する。処理中のメッセージを再取得した際は配信IDで重複を抑える。切り替え後はAPIのエラー率、パスキーログイン、配信待ち件数を確認する。
+- **モバイル配布計画。** EAS Build／SubmitでiOS・Androidを個別に署名・配布する。TestFlight／Google Play内部テストで署名したビルドを実機検証する。モバイルは更新時期が社員ごとに異なるため、旧版が利用される間はAPI互換を維持する。ネイティブ変更は新しい署名済みビルドで配布する。EAS Updateを使う場合は、同じ `runtimeVersion` に互換のあるJSとアセットを対象とし、更新配信先に接続できなくても同梱版または取得済みの版で起動できるようにする。[Expoのストア提出](https://docs.expo.dev/deploy/submit-to-app-stores/)・[Expoのランタイム互換性](https://docs.expo.dev/eas-update/runtime-versions/)・[Expo Updateの起動時の動作](https://docs.expo.dev/eas-update/how-it-works/)
 - **モバイル更新時の復旧。** ストアのアップデートを段階配信中に問題が出た場合は配信を止め、更新済みの端末には修正版を配布する。EAS Updateで配信した変更は、該当の `runtimeVersion` で以前の更新または同梱版へ戻す。[Appleの段階的リリース](https://developer.apple.com/help/app-store-connect/update-your-app/release-a-version-update-in-phases/)・[Google Playの段階的公開](https://support.google.com/googleplay/android-developer/answer/6346149?hl=ja)・[Expo Updateのロールバック](https://docs.expo.dev/eas-update/rollbacks/)
 
 ### パスキーの採用判断
 
-アプリはExpoのネイティブビルドでOS標準のパスキーAPIを呼び、セッション情報を `expo-secure-store` で保護する。本番のRP IDには長期管理できるpi-poの公開ドメインを使う。iOSはAASAとAssociated Domains、AndroidはDigital Asset Linksでアプリを関連付ける。Androidは配布用と開発用の署名を区別し、本番では配布用アプリのoriginを検証する。[Expoのネイティブ機能](https://docs.expo.dev/workflow/customizing/)、[SecureStore](https://docs.expo.dev/versions/latest/sdk/securestore/)、[Appleのパスキー](https://developer.apple.com/documentation/authenticationservices/supporting-passkeys)、[Androidのパスキー](https://developer.android.com/identity/passkeys/architecture)
+アプリはExpoのネイティブビルドでOS標準のパスキーAPIを呼び、セッション情報を `expo-secure-store` で保護する。配布用のRP IDには長期管理できるpi-poの公開ドメインを使う。iOSはAASAとAssociated Domains、AndroidはDigital Asset Linksでアプリを関連付ける。Androidは配布用と開発用の署名を区別し、配布時には配布用アプリのoriginを検証する。[Expoのネイティブ機能](https://docs.expo.dev/workflow/customizing/)、[SecureStore](https://docs.expo.dev/versions/latest/sdk/securestore/)、[Appleのパスキー](https://developer.apple.com/documentation/authenticationservices/supporting-passkeys)、[Androidのパスキー](https://developer.android.com/identity/passkeys/architecture)
 
-- **試作は `react-native-passkey`（f-23、単数形）3.7.0を採用。** iOS用のエラー分類は [pnpmのパッチ](../patches/react-native-passkey@3.7.0.patch) で適用する。コンテナでも依存関係の取得前に `patches/` をコピーする。iOS・Androidで署名した開発ビルドと配布用ビルドで、登録・再認証・失効を検証する。[リリース](https://github.com/f-23/react-native-passkey/releases/tag/v3.7.0)
+- **アプリは `react-native-passkey`（f-23、単数形）3.7.0を採用。** iOS用のエラー分類は [pnpmのパッチ](../patches/react-native-passkey@3.7.0.patch) で適用する。コンテナでも依存関係の取得前に `patches/` をコピーする。iOS・Androidで署名した開発ビルドと配布用ビルドで、登録・再認証・失効を検証する。[リリース](https://github.com/f-23/react-native-passkey/releases/tag/v3.7.0)
 - **比較候補は `react-native-passkeys`（peterferguson、複数形）。** OS標準に近いAPIを提供するExpo Module。iOSのパスコードのみの端末での動作と、上流のAndroid依存関係を確認する。必要であればSwift/Kotlinで薄いExpo Moduleを作る。[ライブラリ](https://github.com/peterferguson/react-native-passkeys)、[iOS実装](https://github.com/peterferguson/react-native-passkeys/blob/main/ios/ReactNativePasskeysModule.swift)、[Androidの依存関係](https://github.com/peterferguson/react-native-passkeys/blob/main/android/build.gradle)
 - **APIはPythonの `webauthn` を使う。** 登録応答のチャレンジと本人確認結果を検証し、公開鍵をpi-poのDBに保存する。ログインでは認証応答の署名とチャレンジ、社員の利用資格を検証する。Expo側はOSのパスキーAPIを呼び、結果をpi-po APIへ送る。[Python WebAuthnライブラリ](https://pypi.org/project/webauthn/)
 
@@ -349,7 +352,7 @@ Entra停止中のレプリカ再起動・増設を保証する場合は、ACRの
 
 ## 受け入れ試験
 
-以下は会社のステージングで行う初版全体の受け入れ基準。個人Azureでの本人1名の確認範囲は「今回の検証環境と合格条件」に限定する。
+以下の受け入れ試験は、アプリを配備した環境の検証用アカウントで行う。個人Azureでの本人1名の確認範囲は「今回の検証環境と合格条件」に限定する。
 
 | 試験 | 合格条件 |
 | --- | --- |
@@ -366,7 +369,7 @@ Entra停止中のレプリカ再起動・増設を保証する場合は、ACRの
 
 - **利用者と運用。** 対応OS・配布方法、社員検索の表示項目、グループ履歴の公開範囲、保存・削除・監査のルール。登録できない社員や通知が届かない社員への連絡方法。
 - **障害時の基準。** 想定社員数・同時接続数、初報・続報の目標時間、台帳が古い場合の扱い、再登録・再起動・増設の保証範囲、復元の目標。
-- **本番構成。** 公開ドメインと署名、Expo SDKとパスキーライブラリの実機互換性、Entraの属性マッピング、チャットの保存先を分ける条件、社内ポリシーで許されるサービス間認証、Azureリージョンと冗長性。
+- **配備構成。** 公開ドメインと署名、Expo SDKとパスキーライブラリの実機互換性、Entraの属性マッピング、チャットの保存先を分ける条件、社内ポリシーで許されるサービス間認証、Azureリージョンと冗長性。
 
 ## 将来の拡張
 

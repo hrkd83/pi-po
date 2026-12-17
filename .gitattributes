@@ -1,2 +1,3 @@
 # Keep the pnpm patch byte-for-byte identical on every checkout.
 patches/*.patch -text whitespace=-blank-at-eol
+.githooks/* text eol=lf

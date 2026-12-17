@@ -20,6 +20,7 @@ apps/registration/build/
 coverage/
 .pnpm-store/
 .pocket-local/
+/.local/
 *.p8
 *.p12
 *.mobileprovision
