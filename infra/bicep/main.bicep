@@ -68,10 +68,16 @@ module foundation '../modules/foundation.bicep' = {
   params: {
     environment: sizingEnvironment
     nameEnvironment: environment
+    prefix: prefix
     location: location
-    addressSpace: addressSpace
-    containerSubnetPrefix: containerSubnetPrefix
-    databaseSubnetPrefix: databaseSubnetPrefix
+    legacySubnets: true
+    networkConfig: {
+      addressSpaces: [addressSpace]
+      subnetPrefixes: {
+        containers: containerSubnetPrefix
+        postgres: databaseSubnetPrefix
+      }
+    }
     dbAdministrator: dbAdministrator
     dbAdministratorPassword: dbAdministratorPassword
     postgresSku: postgresSku

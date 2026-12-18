@@ -15,9 +15,14 @@ module network '../modules/network/network.bicep' = {
   params: {
     location: location
     prefix: prefix
-    addressSpace: '10.82.0.0/16'
-    containerSubnetPrefix: '10.82.0.0/24'
-    databaseSubnetPrefix: '10.82.1.0/26'
+    legacySubnets: true
+    config: {
+      addressSpaces: ['10.82.0.0/16']
+      subnetPrefixes: {
+        containers: '10.82.0.0/24'
+        postgres: '10.82.1.0/26'
+      }
+    }
   }
 }
 

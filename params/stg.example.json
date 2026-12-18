@@ -1,18 +1,27 @@
 {
   "$schema": "./params.schema.json",
-  "$comment": "配備先に合わせて記入する公開例です。実値は .local に保存してください。",
-  "schemaVersion": 1,
+  "$comment": "公開用の架空例です。環境名・製品名からサービス用 RG と資源名を生成します。CIDR は文書用の例示範囲です。配備先の値は .local に保存してください。",
+  "schemaVersion": 2,
   "configFile": "../infra/config/stg.json",
-  "phase": "gateway",
+  "phase": "foundation",
+  "productName": "pi-po",
+  "environmentName": "stg",
   "subscriptionId": "00000000-0000-0000-0000-000000000001",
-  "resourceGroupName": "rg-pipo-stg-example",
   "location": "japaneast",
-  "prefix": "pocket-stg",
-  "environmentId": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-pipo-stg-example/providers/Microsoft.App/managedEnvironments/pipo-stg-example",
-  "environmentDomain": "apps.example.com",
-  "registryServer": "registry.example.com",
-  "registryIdentityId": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-pipo-stg-example/providers/Microsoft.ManagedIdentity/userAssignedIdentities/example-acr-pull",
-  "gatewayImageDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "network": {
+    "addressSpaces": [
+      "198.51.100.0/24"
+    ],
+    "subnetPrefixes": {
+      "containers": "198.51.100.0/26",
+      "postgres": "198.51.100.64/28"
+    }
+  },
+  "environmentId": "",
+  "environmentDomain": "",
+  "registryServer": "",
+  "registryIdentityId": "",
+  "gatewayImageDigest": "",
   "imageDigest": "",
   "registrationImageDigest": "",
   "webImageDigest": "",
@@ -21,8 +30,5 @@
   "entraTenantId": "",
   "entraClientId": "",
   "entraAdminObjectIds": "",
-  "iosAppIds": "",
-  "addressSpace": "",
-  "containerSubnetPrefix": "",
-  "databaseSubnetPrefix": ""
+  "iosAppIds": ""
 }

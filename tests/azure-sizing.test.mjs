@@ -17,27 +17,54 @@ const phaseApps = {
   apps: ["api", "gateway", "registration", "web", "worker"],
 };
 
+function snapshotProject(t, profile) {
+  const tmp = mkdtempSync(join(tmpdir(), "pipo-azd-"));
+  t.after(() => rmSync(tmp, { recursive: true, force: true }));
+  const param = "infra/main.bicepparam";
+  const files = [param, "infra/main.bicep", ...globSync("infra/modules/**/*.bicep", { cwd: root }),
+    ...globSync("infra/config/**/*.json", { cwd: root })];
+  for (const file of files) {
+    mkdirSync(dirname(join(tmp, file)), { recursive: true });
+    copyFileSync(join(root, file), join(tmp, file));
+  }
+  const local = join(tmp, ".local", profile);
+  mkdirSync(local, { recursive: true });
+  const env = { ...process.env, AZURE_ENV_NAME: profile, POCKET_DB_ADMIN_PASSWORD: fixture,
+    POCKET_DATABASE_URL: fixture, POCKET_MIGRATION_DATABASE_URL: fixture, POCKET_ENTRA_CLIENT_SECRET: fixture,
+    POCKET_ENTRA_CLIENT_PEM: "", POCKET_APNS_KEY_PEM: "", POCKET_SCIM_TOKEN: fixture };
+  return (config) => {
+    writeFileSync(join(local, "params.local.json"), JSON.stringify(config));
+    execFileSync(process.env.BICEP_CLI || "bicep", ["snapshot", param, "--mode", "overwrite",
+      "--subscription-id", config.subscriptionId, "--tenant-id", config.subscriptionId, "--location", config.location],
+    { cwd: tmp, env });
+    const snapshot = readJson(join(tmp, "infra/main.snapshot.json"));
+    assert.deepEqual(snapshot.diagnostics, [], config.phase);
+    return snapshot.predictedResources;
+  };
+}
+
+function gatewaySettings(groupId) {
+  return {
+    environmentId: groupId + "/providers/Microsoft.App/managedEnvironments/example-apps",
+    environmentDomain: "apps.example.com", registryServer: "registry.example.com",
+    registryIdentityId: groupId + "/providers/Microsoft.ManagedIdentity/userAssignedIdentities/example-pull",
+    gatewayImageDigest: digest, publicHostname: "gateway.example.com",
+  };
+}
+
 for (const profile of ["dev", "stg", "prod"]) {
   test(`azd phases apply the ${profile} capacity profile`, (t) => {
-    const tmp = mkdtempSync(join(tmpdir(), "pipo-azd-"));
-    t.after(() => rmSync(tmp, { recursive: true, force: true }));
-    // Keep local inputs and the generated snapshot away from the real checkout.
-    const param = "infra/main.bicepparam";
-    const files = [param, "infra/main.bicep",
-      ...globSync("infra/modules/**/*.bicep", { cwd: root }), ...globSync("infra/config/**/*.json", { cwd: root })];
-    for (const file of files) {
-      mkdirSync(dirname(join(tmp, file)), { recursive: true });
-      copyFileSync(join(root, file), join(tmp, file));
-    }
-    const local = join(tmp, ".local", profile);
-    mkdirSync(local, { recursive: true });
+    const predict = snapshotProject(t, profile);
     const example = readJson(join(root, "params", profile + ".example.json"));
-    assert.equal(example.schemaVersion, 1);
+    assert.equal(example.schemaVersion, 2);
     assert.equal(example.configFile, `../infra/config/${profile}.json`);
-    assert.equal(example.phase, "gateway");
-    const env = { ...process.env, AZURE_ENV_NAME: profile, POCKET_DB_ADMIN_PASSWORD: fixture,
-      POCKET_DATABASE_URL: fixture, POCKET_MIGRATION_DATABASE_URL: fixture, POCKET_ENTRA_CLIENT_SECRET: fixture,
-      POCKET_ENTRA_CLIENT_PEM: "", POCKET_APNS_KEY_PEM: "", POCKET_SCIM_TOKEN: fixture };
+    assert.equal(example.phase, "foundation");
+    assert.equal(example.environmentName, profile);
+    // The resource naming environment may differ from the sizing profile.
+    const environmentName = profile === "stg" ? "qa" : example.environmentName;
+    const prefix = `${environmentName}-${example.productName}`;
+    const rg = `rg-${prefix}-svc`;
+    const groupId = `/subscriptions/${example.subscriptionId}/resourceGroups/${rg}`;
     const profileOptions = readJson(join(root, "infra/config", profile + ".json"));
     const size = {};
     for (const area of ["container-apps", "postgresql", "container-registry"]) {
@@ -46,34 +73,28 @@ for (const profile of ["dev", "stg", "prod"]) {
       Object.assign(size, settings.common, settings.profiles[profileOptions.capacityProfile]);
     }
     for (const [phase, expected] of Object.entries(phaseApps)) {
-      const config = { ...example, phase };
-      if (phase === "foundation") Object.assign(config, {
-        addressSpace: "192.0.2.0/24", containerSubnetPrefix: "192.0.2.0/26", databaseSubnetPrefix: "192.0.2.64/28",
-      });
+      const config = { ...example, environmentName, phase };
+      if (phase !== "foundation") Object.assign(config, gatewaySettings(groupId));
       if (phase === "migration" || phase === "apps") {
         config.imageDigest = digest;
-        config.customDomainCertificateId = example.environmentId + "/managedCertificates/example-gateway";
+        config.customDomainCertificateId = config.environmentId + "/managedCertificates/example-gateway";
       }
       if (phase === "apps") Object.assign(config, {
         registrationImageDigest: digest, webImageDigest: digest,
         entraTenantId: example.subscriptionId, entraClientId: example.subscriptionId,
       });
-      writeFileSync(join(local, "params.local.json"), JSON.stringify(config));
-      execFileSync(process.env.BICEP_CLI || "bicep", [
-        "snapshot", param, "--mode", "overwrite", "--subscription-id", example.subscriptionId,
-        "--tenant-id", example.subscriptionId, "--location", config.location,
-      ], { cwd: tmp, env });
-      const snapshot = readJson(join(tmp, "infra/main.snapshot.json"));
-      assert.equal(snapshot.diagnostics.length, 0, phase);
-      const resources = snapshot.predictedResources;
+      const resources = predict(config);
+      const groups = resources.filter((r) => r.type === "Microsoft.Resources/resourceGroups");
+      assert.deepEqual(groups.map((g) => g.name), phase === "foundation" ? [rg] : []);
       const apps = resources.filter((r) => r.type === "Microsoft.App/containerApps");
       const jobs = resources.filter((r) => r.type === "Microsoft.App/jobs");
-      assert.deepEqual(apps.map((app) => app.name).sort(), expected.map((n) => config.prefix + "-" + n));
+      assert.deepEqual(apps.map((app) => app.name).sort(), expected.map((n) => prefix + "-" + n));
       for (const app of apps) {
-        const role = app.name.slice(config.prefix.length + 1);
+        assert.ok(app.id.toLowerCase().startsWith(groupId.toLowerCase() + "/"), app.id);
+        const role = app.name.slice(prefix.length + 1);
         if (role === "gateway") {
           const expectedDomains = phase === "gateway" ? [] : [{
-            name: example.publicHostname,
+            name: config.publicHostname,
             certificateId: config.customDomainCertificateId,
             bindingType: "SniEnabled",
           }];
@@ -92,6 +113,15 @@ for (const profile of ["dev", "stg", "prod"]) {
         assert.deepEqual(jobs[0].properties.template.containers[0].resources, size.migrationResources);
       }
       if (phase === "foundation") {
+        const vnet = resources.find((r) => r.type === "Microsoft.Network/virtualNetworks");
+        assert.deepEqual(vnet.properties.addressSpace.addressPrefixes, config.network.addressSpaces);
+        // A repeated foundation deployment must send the delegated subnets in the VNet PUT.
+        const subnetValues = Object.fromEntries(vnet.properties.subnets.map((subnet) =>
+          [subnet.name, [subnet.properties.addressPrefix, subnet.properties.delegations[0].properties.serviceName]]));
+        assert.deepEqual(subnetValues, {
+          containers: [config.network.subnetPrefixes.containers, "Microsoft.App/environments"],
+          postgres: [config.network.subnetPrefixes.postgres, "Microsoft.DBforPostgreSQL/flexibleServers"],
+        });
         const db = resources.find((r) => r.type === "Microsoft.DBforPostgreSQL/flexibleServers");
         assert.deepEqual(db.sku, { name: size.postgresSku, tier: size.postgresTier });
         assert.equal(db.properties.storage.storageSizeGB, size.postgresStorageSizeGB);
@@ -100,3 +130,23 @@ for (const profile of ["dev", "stg", "prod"]) {
     }
   });
 }
+
+test("version 1 keeps the existing group and the original foundation and workload names", (t) => {
+  const predict = snapshotProject(t, "dev");
+  const example = readJson(join(root, "params/dev.example.json"));
+  const config = { schemaVersion: 1, configFile: example.configFile, phase: "foundation",
+    subscriptionId: example.subscriptionId, resourceGroupName: "rg-existing", location: example.location,
+    prefix: "custom", addressSpace: example.network.addressSpaces[0],
+    containerSubnetPrefix: example.network.subnetPrefixes.containers,
+    databaseSubnetPrefix: example.network.subnetPrefixes.postgres };
+  const groupId = `/subscriptions/${config.subscriptionId}/resourceGroups/rg-existing`;
+  const resources = predict(config);
+  assert.ok(resources.every((r) => r.type !== "Microsoft.Resources/resourceGroups"));
+  const vnet = resources.find((r) => r.type === "Microsoft.Network/virtualNetworks");
+  assert.equal(vnet.name, "pocket-dev-vnet");
+  assert.ok(vnet.id.toLowerCase().startsWith(groupId.toLowerCase() + "/"));
+  assert.deepEqual(vnet.properties.addressSpace.addressPrefixes, [config.addressSpace]);
+  const gateway = predict({ ...config, phase: "gateway", ...gatewaySettings(groupId) });
+  assert.equal(gateway.find((r) => r.type === "Microsoft.App/containerApps").name, "custom-gateway");
+  assert.ok(gateway.every((r) => r.type !== "Microsoft.Resources/resourceGroups"));
+});

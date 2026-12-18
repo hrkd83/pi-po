@@ -53,7 +53,7 @@ ComposeはAlembicの移行処理を完了してからAPIとワーカーを起動
 
 `infra/cloudflare/` はローカルで iPhone を検証するためのトンネル設定例などを置く場所です。Azure 配備では Azure DNS と Container Apps の標準 ingress を使います。
 
-Azure Developer CLI（`azd`）で配備します。最初の dev では、配備先とイメージを `.local/dev/params.local.json` に記入します。SKU・CPU・メモリ・レプリカ数には環境ごとの標準値を使います。dev は公開ゲートウェイから内部Web・API、ワーカーまで各1レプリカ以上です。[dev の入力例](params/dev.example.json)・[環境別の標準サイズ](infra/config/capacity/)・[構築手順の第1章](docs/setup/01-prerequisites.md)
+Azure Developer CLI（`azd`）で配備します。新規の dev では、製品名、環境名、専用 VNet とサブネットの CIDR を `.local/dev/params.local.json` に記入します。`foundation` でサービス用 RG（例 `rg-dev-pi-po-svc`）と基盤を作り、イメージを登録してから同じ RG にアプリを配備します。SKU・CPU・メモリ・レプリカ数には環境ごとの標準値を使います。dev は公開ゲートウェイから内部Web・API、ワーカーまで各1レプリカ以上です。[dev の入力例](params/dev.example.json)・[環境別の標準サイズ](infra/config/capacity/)・[構築手順の第1章](docs/setup/01-prerequisites.md)
 
 このリポジトリのGitHub Actionsはビルドと検証のみを行います。Azureへのデプロイ、端末への配布、実際のPush送信は行いません。
 
@@ -74,7 +74,7 @@ node scripts/check-public-data.mjs install
 | `apps/web` | IT部門の管理Web。React Router Framework Modeで独立ビルドし、`/admin/` に配信 |
 | `apps/api` | uv管理のFastAPI。社員・認証、発信、チャット、通知のモジュールとAlembic移行を管理 |
 | `packages/api-client`、`packages/design-tokens` | APIの型・HTTPクライアント、UIの共通値 |
-| `infra/bicep` | AzureリソースとContainer Appsの配備テンプレート |
+| `params/`、`infra/` | azd の配備入力と Bicep。ネットワーク・Container Apps・サービスの定義は `infra/modules/`、従来の直接配備と個人検証は `infra/bicep/`。 |
 
 ```sh
 pnpm install --frozen-lockfile

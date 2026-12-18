@@ -1756,7 +1756,7 @@
             <ol class="deploy-steps deploy-steps-server" role="list">
               <li>
                 <strong>接続先とイメージを用意</strong>
-                <p>記入例を <code>.local/&lt;環境名&gt;/params.local.json</code> にコピーし、<code>configFile</code> で dev・stg・prod の<a href="../infra/config/">環境設定</a>と<a href="../infra/config/capacity/">容量</a>を選ぶ。<code>phase</code> を指定して各段階で <code>azd up</code> を実行。基盤を新設するときは <code>foundation</code> から開始</p>
+                <p>新規は <code>schemaVersion: 2</code>。製品名・環境名と専用 VNet の CIDR、ACA・DB 用サブネットを用意。<code>phase=foundation</code> で <code>azd up</code> を実行しサービス用 RG を作り、後続段階も同じ RG に配備する。<code>configFile</code> で<a href="../infra/config/capacity/">容量</a>を選ぶ</p>
               </li>
               <li>
                 <strong>ゲートウェイを独自ドメインで公開</strong>
@@ -1805,8 +1805,8 @@
             <dd>個人AzureではiPhoneのログインと通知先登録を確認。devは登録者が最大100人程度の想定。Azure DNS の委任・証明書発行・公開ホストの HTTPS、配備・初回登録、無通信後の初回応答、同時アクセス時の性能は未検証。</dd>
           </div>
           <div>
-            <dt>設定値と確認方法</dt>
-            <dd><a href="setup/README.md">Azureへの配備手順</a>・<a href="setup/01-prerequisites.md">配備先とサイズの選択</a>・<a href="../params/">記入例</a>・<a href="../params/params.schema.json">入力スキーマ</a>・<a href="setup/03-entra.md">Microsoft Entra IDの設定</a>・<a href="prototype-acceptance.md">受け入れ試験</a></dd>
+            <dt>サービス用 RG と設定値</dt>
+            <dd>例は <code>rg-dev-pi-po-svc</code>。既存の v1 は指定済み RG を利用。<a href="setup/README.md">Azureへの配備手順</a>・<a href="setup/01-prerequisites.md">配備先とサイズの選択</a>・<a href="../params/">記入例</a>・<a href="../params/params.schema.json">入力スキーマ</a>・<a href="setup/03-entra.md">Microsoft Entra IDの設定</a>・<a href="prototype-acceptance.md">受け入れ試験</a></dd>
           </div>
         </dl>
       </section>

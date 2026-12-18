@@ -229,11 +229,11 @@ packages/
 azure.yaml                   # azd が読むプロジェクト設定
 params/                      # 入力例とJSON Schema
 infra/
-  main.bicep                 # 指定した既存リソースグループへの段階配備
+  main.bicep                 # 新規構築のサービス用RG作成と段階配備
   main.bicepparam            # .local の入力と実行時の環境変数を受け渡す
   config/                    # dev・stg・prod の環境設定と capacity/ のサイズ定義
   modules/foundation.bicep   # VNet、PostgreSQL、ACR、Container Apps環境を用意
-  modules/container-apps/    # 公開ゲートウェイ・両Web・API・ワーカー・DB移行Job
+  modules/container-apps/    # Container Apps環境、公開ゲートウェイ・両Web・API・ワーカー・DB移行Job
   bicep/pilot-foundation.bicep # 個人用の一時基盤
   bicep/pilot.bicep          # 個人用の4アプリと移行用Job
   nginx/                     # 公開ゲートウェイと各Webの静的配信
@@ -323,11 +323,13 @@ WebはそれぞれのSPA（`ssr: false`）の `index.html` と静的アセット
 
 #### Container Appsへの配備
 
-最初に [Azure パブリック DNS](setup/00-public-dns.md) の既存ゾーンを選ぶか子ゾーンを委任し、公開ホスト名を決める。次にアプリの配備先のサブスクリプションと既存のリソースグループを選ぶ。`params/<profile>.example.json` を `.local/<環境名>/params.local.json` にコピーし、`publicHostname` と配備先固有の値を記入する。記入欄と各段階の必須値は[入力スキーマ](../params/params.schema.json)に定める。秘密値は実行時の環境変数で渡す。
+最初に [Azure パブリック DNS](setup/00-public-dns.md) の既存ゾーンを選ぶか子ゾーンを委任し、公開ホスト名を決める。次にアプリの配備先のサブスクリプションとリージョンを選ぶ。`params/<profile>.example.json` を `.local/<環境名>/params.local.json` にコピーし、`publicHostname` と配備先固有の値を記入する。記入欄と各段階の必須値は[入力スキーマ](../params/params.schema.json)に定める。秘密値は実行時の環境変数で渡す。
 
-Container Apps の各段階には `azd up` を使う。基盤を新設するときは `foundation` から始める。イメージを ACR に格納し、`gateway` で取得した既定 FQDN を CNAME の宛先に、所有権確認 ID を TXT に登録する。Container Apps のマネージド証明書を関連付け、その ID を `customDomainCertificateId` に保存する。公開ホストで HTTPS を確認し、Entra の戻り先、WebAuthn の RP ID、モバイルアプリの接続先をそのホストに揃える。`migration` で作成した DB 移行ジョブを手動で実行し、成功を確認してから `apps` を適用する。[ゲートウェイの手順](setup/02-gateway.md)・[azd ワークフロー](../azure.yaml)
+新規の dev・stg・prod は `schemaVersion: 2` の入力を使う。`foundation` でサービス用 RG `rg-<environmentName>-<productName>-svc` を作り、通常のリソース名には `<environmentName>-<productName>` の接頭辞を付ける。専用 VNet の CIDR は `network.addressSpaces` に、Container Apps と PostgreSQL のサブネットは `network.subnetPrefixes.containers` と `network.subnetPrefixes.postgres` に指定する。以後の段階は同じ RG に配備する。既存の v1 環境は従来の RG 名・接頭辞・ネットワーク入力を引き継ぐ。
 
-dev・stg・prod は同じアプリ構成と配備手順を使い、入力の `configFile` で[公開環境設定](../infra/config/)を選ぶ。その `capacityProfile` がSKUとリソースサイズを決める。devの初期値は登録者が最大100人程度の利用を想定し、Consumptionの公開ゲートウェイ、社員登録Web、管理Web、APIをそれぞれ1〜2レプリカ、ワーカーを1レプリカ固定とする。DB移行ジョブは移行時に手動実行する。[環境別のサイズ定義](../infra/config/capacity/)・[配備先の準備](setup/01-prerequisites.md)
+Container Apps の各段階には `azd up` を使う。イメージを ACR に格納し、`gateway` で取得した既定 FQDN を CNAME の宛先に、所有権確認 ID を TXT に登録する。Container Apps のマネージド証明書を関連付け、その ID を `customDomainCertificateId` に保存する。公開ホストで HTTPS を確認し、Entra の戻り先、WebAuthn の RP ID、モバイルアプリの接続先をそのホストに揃える。`migration` で作成した DB 移行ジョブを手動で実行し、成功を確認してから `apps` を適用する。[ゲートウェイの手順](setup/02-gateway.md)・[azd ワークフロー](../azure.yaml)
+
+dev・stg・prod は同じアプリ構成と配備手順を使い、入力の `configFile` で[公開環境設定](../infra/config/)を選ぶ。その `capacityProfile` がSKUとリソースサイズを決める。容量設定は命名に使う `environmentName` と独立して選べる。devの初期値は登録者が最大100人程度の利用を想定し、Consumptionの公開ゲートウェイ、社員登録Web、管理Web、APIをそれぞれ1〜2レプリカ、ワーカーを1レプリカ固定とする。DB移行ジョブは移行時に手動実行する。[環境別のサイズ定義](../infra/config/capacity/)・[配備先の準備](setup/01-prerequisites.md)
 
 環境の標準ingressプロキシはAzureが管理し、アプリとは独立してスケールする。devの配備後に、無通信時間を置いて各アプリのレプリカ数を確認し、公開ホストの `/_pocket/gateway-health`、`/setup/`、`/admin/`、`/health/ready` の初回応答を調べる。最後の経路ではAPIからDBまでの疎通を確認する。dev の公開 DNS 委任・証明書発行・HTTPS 疎通、無通信後の応答と同時アクセス時の性能は未検証。[環境のingress](https://learn.microsoft.com/azure/container-apps/ingress-environment-configuration)
 
