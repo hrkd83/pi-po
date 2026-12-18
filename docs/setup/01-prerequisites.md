@@ -4,7 +4,7 @@
 
 [第0章](00-public-dns.md)で決めた公開ホスト名を、以下で用意するローカル入力の `publicHostname` に記入します。`environmentDomain` は内部の Web・API に接続するための ACA 環境の既定ドメインです。
 
-Azure Developer CLI（`azd`）と入力検証に使う PowerShell 7.4 以降（`pwsh`）を用意し、リポジトリ直下で作業します。以下は dev の例です。同じ構築手順を stg と prod にも使えます。[Azure Developer CLI](https://learn.microsoft.com/azure/developer/azure-developer-cli/install-azd)
+配備端末の PowerShell 7.4 以降（`pwsh`）、Azure CLI（`az`）、Azure Developer CLI（`azd`）を使います。Windows に導入済みのツールは `pwsh --version`、`az version`、`azd version` で確認できます。pi-po のリポジトリ直下で、この配備先の azd 環境と入力を準備します。以下は dev の例です。同じ構築手順を stg と prod にも使えます。[Azure Developer CLI](https://learn.microsoft.com/azure/developer/azure-developer-cli/install-azd)
 
 | 場所 | 入れるもの | 編集するタイミング |
 | --- | --- | --- |
@@ -12,7 +12,10 @@ Azure Developer CLI（`azd`）と入力検証に使う PowerShell 7.4 以降（`
 | `.local/<azd環境名>/params.local.json` | 今回使うサブスクリプション、製品名・環境名、CIDR、リソース ID、ダイジェスト、`phase` など | 配備する人が記入し、段階やリリースが変わるときに更新します。 |
 | [infra/config/](../../infra/config/) | dev・stg・prod の標準SKU、ストレージ、CPU・メモリ、レプリカ数 | 環境の標準サイズを見直すときに更新します。`configFile` で容量設定を選びます。 |
 
+配備先のサブスクリプションにアクセスできるアカウントで、`az` と `azd` の両方にサインインします。すでにサインインしている場合は、そのセッションを使えます。
+
 ```powershell
+az login
 azd auth login
 azd env new dev
 New-Item -ItemType Directory -Force .local/dev | Out-Null
@@ -33,7 +36,19 @@ azd env set AZURE_LOCATION $settings.location
 
 接続文字列、パスワード、秘密鍵は保護された保管先から実行セッションの `POCKET_*` 環境変数に渡します。`.local/` と azd の `.azure/` は Git と Docker の対象外です。
 
-`azd up` を実行すると、`preprovision` フックが選択中のローカル入力と設定を JSON Schema で検証し、Bicep が `phase` で指定したリソースを配備します。適用前に Azure の変更予定を確認する場合は `azd provision --preview` を使います。ローカルで入力を検証するには `./scripts/deployment/validate-params.ps1 -ParamsFile .local/dev/params.local.json` を使います。配備にはサブスクリプションスコープで ARM デプロイを作成する権限と、対象RG内で該当リソースを操作する権限が必要です。新規の `foundation` ではサービス用 RG を作成する権限と、ACR のイメージ取得用 ID にロールを割り当てる権限も必要です。
+`azd up` と `azd provision` は、`preprovision` フックで全段階の入力を検証し、`phase` に応じて Bicep を適用します。ローカルで入力を検証するには `./scripts/deployment/validate-params.ps1 -ParamsFile .local/dev/params.local.json` を使います。配備にはサブスクリプションスコープで ARM デプロイを作成する権限と、対象RG内で該当リソースを操作する権限が必要です。新規の `foundation` ではサービス用 RG を作成する権限と、ACR のイメージ取得用 ID にロールを割り当てる権限も必要です。
+
+## 基盤用リソースプロバイダーの登録
+
+`foundation` では v1・v2 ともに、フックが azd の `AZURE_SUBSCRIPTION_ID` とローカル入力の `subscriptionId` の一致を確認し、次の7つのリソースプロバイダーをそのサブスクリプションで照会します。
+
+| 基盤の用途 | リソースプロバイダー |
+| --- | --- |
+| VNet・プライベート DNS、PostgreSQL | `Microsoft.Network`、`Microsoft.DBforPostgreSQL` |
+| Container Apps、Log Analytics | `Microsoft.App`、`Microsoft.OperationalInsights` |
+| ACR、イメージ取得用 ID、Key Vault | `Microsoft.ContainerRegistry`、`Microsoft.ManagedIdentity`、`Microsoft.KeyVault` |
+
+未登録のものにだけ登録を要求し、登録中のものは完了を待ちます。7件すべてが `Registered` になると基盤の配備に進みます。登録には対象サブスクリプションで該当プロバイダーの `/register/action` 権限が必要です。権限不足や待機上限（30分）で停止した場合は、表示されたプロバイダーの状態と権限を確認して再実行します。[Azure リソースプロバイダーの登録](https://learn.microsoft.com/azure/azure-resource-manager/management/resource-providers-and-types#register-resource-provider)
 
 ## dev の初期サイズ
 
@@ -57,12 +72,12 @@ azd env set AZURE_LOCATION $settings.location
 | `network.subnetPrefixes.containers` | Container Apps 環境専用のサブネット。VNet の1つの範囲に収まる、プレフィックス長が 27 以下の CIDR を指定します。 |
 | `network.subnetPrefixes.postgres` | PostgreSQL Flexible Server 専用のサブネット。VNet の1つの範囲に収まり、Container Apps と重ならない、プレフィックス長が 28 以下の CIDR を指定します。 |
 
-実行セッションに `POCKET_DB_ADMIN_PASSWORD` を用意し、次を実行します。プレビューで選択したサブスクリプション、サービス用 RG、VNet と両サブネットの範囲を確認します。
+実行セッションに `POCKET_DB_ADMIN_PASSWORD` を用意します。`azd provision --preview` はフックを実行しないため、初回のプレビューで未登録のプロバイダーがある場合は、先に同じフックを単独で実行します。次の例は pi-po の azd 環境 `dev` の入力を使い、必要な登録を行ってから変更予定を表示します。対象サブスクリプション、サービス用 RG、VNet と両サブネットの範囲を確認してから `azd up` を実行します。
 
 ```powershell
-./scripts/deployment/validate-params.ps1 -ParamsFile .local/dev/params.local.json
-azd provision --preview
-azd up
+azd hooks run preprovision -e dev
+azd provision --preview -e dev
+azd up -e dev
 ```
 
 基盤テンプレートはサービス用 RG に VNet、委任サブネット、PostgreSQL のプライベート DNS、DB、ACR、Container Apps 環境などを作成します。以後の `gateway`・`migration`・`apps` でも同じ製品名と環境名を使い、同じ RG に配備します。[基盤テンプレート](../../infra/modules/foundation.bicep)・[Container Apps 環境](../../infra/modules/container-apps/environment.bicep)

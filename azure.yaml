@@ -10,4 +10,4 @@ workflows:
 hooks:
   preprovision:
     shell: pwsh
-    run: ./scripts/deployment/validate-params.ps1
+    run: ./scripts/deployment/preprovision.ps1
