@@ -1,44 +1,8 @@
 param location string
 param prefix string
 param suffix string
-param containerSubnetId string
 @allowed(['Basic', 'Standard', 'Premium'])
 param registrySku string
-
-resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
-  name: '${prefix}-logs'
-  location: location
-  properties: {
-    retentionInDays: 30
-    sku: {
-      name: 'PerGB2018'
-    }
-  }
-}
-
-resource environment 'Microsoft.App/managedEnvironments@2025-01-01' = {
-  name: '${prefix}-apps'
-  location: location
-  properties: {
-    workloadProfiles: [
-      {
-        name: 'Consumption'
-        workloadProfileType: 'Consumption'
-      }
-    ]
-    vnetConfiguration: {
-      infrastructureSubnetId: containerSubnetId
-      internal: false
-    }
-    appLogsConfiguration: {
-      destination: 'log-analytics'
-      logAnalyticsConfiguration: {
-        customerId: logs.properties.customerId
-        sharedKey: logs.listKeys().primarySharedKey
-      }
-    }
-  }
-}
 
 resource registry 'Microsoft.ContainerRegistry/registries@2025-04-01' = {
   name: '${replace(prefix, '-', '')}${suffix}'
@@ -74,7 +38,8 @@ resource registryPull 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
 }
 
 resource vault 'Microsoft.KeyVault/vaults@2024-11-01' = {
-  name: '${prefix}-kv-${take(suffix, 6)}'
+  // Keep the six-character uniqueness suffix within Key Vault's 24-character limit.
+  name: replace('${take(prefix, 14)}-kv-${take(suffix, 6)}', '--', '-')
   location: location
   properties: {
     tenantId: tenant().tenantId
@@ -87,10 +52,7 @@ resource vault 'Microsoft.KeyVault/vaults@2024-11-01' = {
   }
 }
 
-output containerEnvironmentId string = environment.id
-output containerEnvironmentDomain string = environment.properties.defaultDomain
 output registryName string = registry.name
 output registryServer string = registry.properties.loginServer
 output registryIdentityId string = pullIdentity.id
 output vaultName string = vault.name
-output logWorkspaceId string = logs.id

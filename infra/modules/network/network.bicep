@@ -1,26 +1,25 @@
-param location string
-param prefix string
-param addressSpace string
-param containerSubnetPrefix string
-param databaseSubnetPrefix string
-
-resource network 'Microsoft.Network/virtualNetworks@2024-05-01' = {
-  name: '${prefix}-vnet'
-  location: location
-  properties: {
-    addressSpace: {
-      addressPrefixes: [
-        addressSpace
-      ]
-    }
+@export()
+@sealed()
+type NetworkConfiguration = {
+  @minLength(1)
+  addressSpaces: string[]
+  @sealed()
+  subnetPrefixes: {
+    containers: string
+    postgres: string
   }
 }
 
-resource containers 'Microsoft.Network/virtualNetworks/subnets@2024-05-01' = {
-  parent: network
+param location string
+param prefix string
+param config NetworkConfiguration
+@description('Keep separate subnet PUTs for deployments that used the original template.')
+param legacySubnets bool = false
+
+var containersSubnet = {
   name: 'containers'
   properties: {
-    addressPrefix: containerSubnetPrefix
+    addressPrefix: config.subnetPrefixes.containers
     delegations: [
       {
         name: 'container-apps'
@@ -32,13 +31,10 @@ resource containers 'Microsoft.Network/virtualNetworks/subnets@2024-05-01' = {
   }
 }
 
-resource database 'Microsoft.Network/virtualNetworks/subnets@2024-05-01' = {
-  parent: network
-  // Azure serializes writes to a VNet, including its child subnets.
-  dependsOn: [containers]
+var postgresSubnet = {
   name: 'postgres'
   properties: {
-    addressPrefix: databaseSubnetPrefix
+    addressPrefix: config.subnetPrefixes.postgres
     delegations: [
       {
         name: 'postgres-flexible'
@@ -48,6 +44,34 @@ resource database 'Microsoft.Network/virtualNetworks/subnets@2024-05-01' = {
       }
     ]
   }
+}
+
+resource network 'Microsoft.Network/virtualNetworks@2024-05-01' = {
+  name: '${prefix}-vnet'
+  location: location
+  properties: {
+    addressSpace: {
+      addressPrefixes: config.addressSpaces
+    }
+    // Send the two delegated subnets in the VNet PUT on initial and repeat foundation runs.
+    ...(legacySubnets ? {} : {
+      subnets: [containersSubnet, postgresSubnet]
+    })
+  }
+}
+
+resource containers 'Microsoft.Network/virtualNetworks/subnets@2024-05-01' = if (legacySubnets) {
+  parent: network
+  name: containersSubnet.name
+  properties: containersSubnet.properties
+}
+
+resource database 'Microsoft.Network/virtualNetworks/subnets@2024-05-01' = if (legacySubnets) {
+  parent: network
+  // Azure serializes writes to a VNet, including its child subnets.
+  dependsOn: [containers]
+  name: postgresSubnet.name
+  properties: postgresSubnet.properties
 }
 
 resource postgresDns 'Microsoft.Network/privateDnsZones@2024-06-01' = {
@@ -68,6 +92,6 @@ resource postgresDnsLink 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@
   }
 }
 
-output containerSubnetId string = containers.id
-output databaseSubnetId string = database.id
+output containerSubnetId string = resourceId('Microsoft.Network/virtualNetworks/subnets', network.name, containersSubnet.name)
+output databaseSubnetId string = resourceId('Microsoft.Network/virtualNetworks/subnets', network.name, postgresSubnet.name)
 output postgresDnsId string = postgresDns.id

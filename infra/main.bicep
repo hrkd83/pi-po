@@ -2,15 +2,23 @@ targetScope = 'subscription'
 
 import { SizingEnvironment } from 'modules/capacity.bicep'
 import { PushConfiguration } from 'modules/container-apps/runtime.bicep'
+import { NetworkConfiguration } from 'modules/network/network.bicep'
 
 @sealed()
 type DeploymentConfiguration = {
   '$schema': string?
   '$comment': string?
-  schemaVersion: 1
+  schemaVersion: 1 | 2
   configFile: '../infra/config/dev.json' | '../infra/config/stg.json' | '../infra/config/prod.json'
   subscriptionId: string
-  resourceGroupName: string
+  @minLength(1)
+  @maxLength(12)
+  productName: string?
+  @minLength(1)
+  @maxLength(4)
+  environmentName: string?
+  network: NetworkConfiguration?
+  resourceGroupName: string?
   location: string
   phase: 'foundation' | 'gateway' | 'migration' | 'apps'
   addressSpace: string?
@@ -65,29 +73,47 @@ func digest(value string?, name string) string => startsWith(value ?? '', 'sha25
 var isFoundation = configuration.phase == 'foundation'
 var deployApps = configuration.phase == 'apps'
 var deployRuntime = configuration.phase == 'migration' || deployApps
-// Resource names use the chosen environment. The modules resolve its capacityProfile.
 var profiles = {
   '../infra/config/dev.json': 'dev'
   '../infra/config/stg.json': 'stg'
   '../infra/config/prod.json': 'prod'
 }
 var profile SizingEnvironment = profiles[configuration.configFile]
-var prefix = configuration.?prefix ?? 'pocket-${profile}'
+var managedGroup = configuration.schemaVersion == 2
+var environmentName = managedGroup ? required(configuration.?environmentName, 'environmentName') : profile
+var foundationPrefix = managedGroup
+  ? '${environmentName}-${required(configuration.?productName, 'productName')}'
+  : 'pocket-${profile}'
+// Version 1's optional prefix only applied to workloads; its foundation kept the profile-based names.
+var prefix = managedGroup ? foundationPrefix : (configuration.?prefix ?? foundationPrefix)
 var location = required(configuration.location, 'location')
-// Use azd's selected subscription and address only the explicitly named existing group.
+var targetGroupName = managedGroup ? 'rg-${foundationPrefix}-svc' : required(configuration.?resourceGroupName, 'resourceGroupName')
 var groupName = toLower(configuration.subscriptionId) == toLower(subscription().subscriptionId)
-  ? required(configuration.resourceGroupName, 'resourceGroupName')
+  ? targetGroupName
   : fail('The selected subscription differs from params.local.json.')
 
+resource appGroup 'Microsoft.Resources/resourceGroups@2024-03-01' = if (managedGroup && isFoundation) {
+  name: groupName
+  location: location
+}
+
 module foundation 'modules/foundation.bicep' = if (isFoundation) {
-  name: 'pocket-${profile}-foundation'
+  name: '${foundationPrefix}-foundation'
   scope: resourceGroup(groupName)
+  dependsOn: [appGroup]
   params: {
     environment: profile
+    nameEnvironment: environmentName
+    prefix: foundationPrefix
     location: location
-    addressSpace: required(configuration.?addressSpace, 'addressSpace')
-    containerSubnetPrefix: required(configuration.?containerSubnetPrefix, 'containerSubnetPrefix')
-    databaseSubnetPrefix: required(configuration.?databaseSubnetPrefix, 'databaseSubnetPrefix')
+    legacySubnets: !managedGroup
+    networkConfig: managedGroup ? (configuration.?network ?? fail('Set network for foundation.')) : {
+      addressSpaces: [required(configuration.?addressSpace, 'addressSpace')]
+      subnetPrefixes: {
+        containers: required(configuration.?containerSubnetPrefix, 'containerSubnetPrefix')
+        postgres: required(configuration.?databaseSubnetPrefix, 'databaseSubnetPrefix')
+      }
+    }
     dbAdministratorPassword: empty(dbAdministratorPassword) ? fail('Set POCKET_DB_ADMIN_PASSWORD for foundation.') : dbAdministratorPassword
   }
 }
