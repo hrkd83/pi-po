@@ -71,6 +71,7 @@ jobs:
             ./scripts/deployment/validate-params.ps1 -ParamsFile "params/$profileName.example.json"
           }
           ./tests/deployment-network.test.ps1
+          ./tests/deployment-providers.test.ps1
       - name: Verify azd phases and capacity without deploying
         run: |
           export BICEP_CLI="$(command -v bicep || echo "${AZURE_CONFIG_DIR:-$HOME/.azure}/bin/bicep")"

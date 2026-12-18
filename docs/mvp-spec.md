@@ -327,7 +327,9 @@ WebはそれぞれのSPA（`ssr: false`）の `index.html` と静的アセット
 
 新規の dev・stg・prod は `schemaVersion: 2` の入力を使う。`foundation` でサービス用 RG `rg-<environmentName>-<productName>-svc` を作り、通常のリソース名には `<environmentName>-<productName>` の接頭辞を付ける。専用 VNet の CIDR は `network.addressSpaces` に、Container Apps と PostgreSQL のサブネットは `network.subnetPrefixes.containers` と `network.subnetPrefixes.postgres` に指定する。以後の段階は同じ RG に配備する。既存の v1 環境は従来の RG 名・接頭辞・ネットワーク入力を引き継ぐ。
 
-Container Apps の各段階には `azd up` を使う。イメージを ACR に格納し、`gateway` で取得した既定 FQDN を CNAME の宛先に、所有権確認 ID を TXT に登録する。Container Apps のマネージド証明書を関連付け、その ID を `customDomainCertificateId` に保存する。公開ホストで HTTPS を確認し、Entra の戻り先、WebAuthn の RP ID、モバイルアプリの接続先をそのホストに揃える。`migration` で作成した DB 移行ジョブを手動で実行し、成功を確認してから `apps` を適用する。[ゲートウェイの手順](setup/02-gateway.md)・[azd ワークフロー](../azure.yaml)
+Container Apps の各段階には `azd up` を使う。配備前に入力を検証し、`foundation` では azd とローカル入力の対象サブスクリプションを照合する。v1・v2 ともに、基盤が使う7つの Azure リソースプロバイダーを確認し、未登録分を Azure CLI で登録する。全件が `Registered` になるのを最長30分待ち、確認してから Bicep を適用する。[構築手順と登録に必要な権限](setup/01-prerequisites.md)
+
+イメージを ACR に格納し、`gateway` で取得した既定 FQDN を CNAME の宛先に、所有権確認 ID を TXT に登録する。Container Apps のマネージド証明書を関連付け、その ID を `customDomainCertificateId` に保存する。公開ホストで HTTPS を確認し、Entra の戻り先、WebAuthn の RP ID、モバイルアプリの接続先をそのホストに揃える。`migration` で作成した DB 移行ジョブを手動で実行し、成功を確認してから `apps` を適用する。[ゲートウェイの手順](setup/02-gateway.md)・[azd ワークフロー](../azure.yaml)
 
 dev・stg・prod は同じアプリ構成と配備手順を使い、入力の `configFile` で[公開環境設定](../infra/config/)を選ぶ。その `capacityProfile` がSKUとリソースサイズを決める。容量設定は命名に使う `environmentName` と独立して選べる。devの初期値は登録者が最大100人程度の利用を想定し、Consumptionの公開ゲートウェイ、社員登録Web、管理Web、APIをそれぞれ1〜2レプリカ、ワーカーを1レプリカ固定とする。DB移行ジョブは移行時に手動実行する。[環境別のサイズ定義](../infra/config/capacity/)・[配備先の準備](setup/01-prerequisites.md)
 

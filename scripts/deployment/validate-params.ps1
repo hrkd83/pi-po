@@ -1,5 +1,5 @@
 #Requires -Version 7.4
-param([string]$ParamsFile)
+param([string]$ParamsFile, [switch]$PassThru)
 
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
@@ -74,4 +74,5 @@ $capacityDir = Join-Path $configDir 'capacity'
 foreach ($service in 'container-apps', 'postgresql', 'container-registry') {
     Assert-Schema (Join-Path $capacityDir "$service.json") (Join-Path $capacityDir 'capacity.schema.json') $service
 }
+if ($PassThru) { return $settings }
 Write-Output 'Deployment parameters and capacity settings passed schema validation.'
