@@ -1,3 +1,4 @@
+import os
 from collections.abc import Callable
 from pathlib import Path
 
@@ -14,16 +15,22 @@ class AppAssets(StaticFiles):
         self.fallback = fallback
         self.missing_message = missing_message
 
+    def _is_screen(self, path: str, scope: Scope) -> bool:
+        # StaticFiles uses native separators. Only URL slashes should separate screen names.
+        if os.sep != "/" and os.sep in scope["path"]:
+            return False
+        return self.fallback(path.replace(os.sep, "/"))
+
     async def get_response(self, path: str, scope: Scope) -> Response:
         if not self.app_directory.is_dir():
-            if path == "index.html" or path == "." or self.fallback(path):
+            if path == "index.html" or path == "." or self._is_screen(path, scope):
                 return PlainTextResponse(self.missing_message, status_code=503)
             raise HTTPException(status_code=404)
         served_index = path in {".", "index.html"}
         try:
             response = await super().get_response(path, scope)
         except HTTPException as error:
-            if error.status_code != 404 or not self.fallback(path):
+            if error.status_code != 404 or not self._is_screen(path, scope):
                 raise
             response = await super().get_response("index.html", scope)
             served_index = True

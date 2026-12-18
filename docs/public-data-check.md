@@ -1,17 +1,17 @@
 # 機微情報チェックと監査済みコミット
 
-リポジトリ直下で `node scripts/check-public-data.mjs install` を実行すると、そのクローンの `core.hooksPath` に `.githooks` を設定します。既存の独自フックがある場合は、そのフックから対応する検査コマンドを呼び出してください。
+リポジトリ直下で `node scripts/check-public-data.mjs install` を実行すると、そのクローンの `core.hooksPath` に `.githooks` を設定します。既存の独自フックがある場合は、対応するリポジトリのフックをそこから呼び出してください。push 前のテストに使う依存関係は、クローンごとに準備します。[ローカルテストの手順](local-tests.md)
 
 | タイミング | 検査内容 |
 | --- | --- |
 | コミット前 | Gitのインデックスから、コミットに含まれるファイル名・種類・内容を読み取ります。部分的にステージした場合も、実際にコミットする内容を検査します。 |
 | メッセージ確定時 | コミットメッセージ、作成者・コミット実行者、ブランチ名を検査します。 |
-| push 前 | `HEAD`、ローカルブランチ、リモート追跡ブランチ、タグに送信対象を加え、検査済み基準点がカバーしていない履歴を検査します。送信する参照名・タグ・先端ツリーも確認します。途中で追加して後から削除したファイルも履歴に含まれます。 |
-| PR の作成・更新時 | GitHub Actions の `Public data check` が検査プログラムをテストし、仮のマージ結果のツリーと PR に含まれるコミットを調べます。`pi-po CI` もビルドとテストを実行します。 |
-| マージ後 | `main` への push を受けて両ワークフローが再実行されます。`Public data check` は今回の push に含まれるコミットと、実際に `main` に入ったツリーを確認します。ほかのブランチへの push でも `Public data check` が実行されます。 |
+| push 前 | `HEAD`、ローカルブランチ、リモート追跡ブランチ、タグに送信対象を加え、検査済み基準点がカバーしていない履歴を検査します。送信する参照名・タグ・先端ツリー、途中で追加して後から削除したファイルも対象です。検査に合格し、送信する更新がある場合は `pnpm verify` を実行します。検査やテストが失敗すると push を中断します。 |
+| PR の作成・更新時 | GitHub Actions の `Public data check` が検査プログラムをテストし、仮のマージ結果のツリーと PR に含まれるコミットを調べます。 |
+| push 後 | `Public data check` が今回の push に含まれるコミットと送信先のツリーを検査します。PR をマージしたときは、実際に `main` に入ったツリーも検査します。 |
 | 監査タグの発行時 | 発行者がローカルで公式 `main` の履歴検査を実行し、合格したコミットに注釈付きタグを付けて公開します。 |
 
-公式リポジトリの `main` では PR を必須にし、最新の `main` を取り込んだ状態で GitHub Actions の `Public data check` が成功することをマージ条件にします。`pi-po CI` の `verify` ジョブではビルドと動作を確認します。[機微情報チェック](../.github/workflows/public-data.yml)・[ビルドとテスト](../.github/workflows/ci.yml)
+公式リポジトリの `main` では PR が必須です。最新の `main` を取り込んだ状態で `Public data check` に合格することが、唯一の必須ステータスチェックです。push 前の `pnpm verify` は Git フックを有効にした環境で動きます。Docker Compose のビルドやスモークテストを GitHub で行うには、Actions 画面から `pi-po CI` を手動で実行します。[機微情報チェック](../.github/workflows/public-data.yml)・[手動 CI](../.github/workflows/ci.yml)
 
 `.local/`、`.pocket-local/`、実際の `.env`、署名鍵などは強制追加してもパスで拒否します。公開する環境変数の記入例は値も検査します。本文では代表的な秘密鍵・トークン、接続資格情報、Azureの識別子・環境ホスト、メールアドレスなどを検査します。既存の公開ロゴ・アイコンはパスとハッシュを照合します。新しいバイナリーや4 MiBを超えるファイルは確認が必要です。[検出規則](../scripts/public-data-rules.mjs)・[GitとCIの検査プログラム](../scripts/check-public-data.mjs)
 
@@ -55,7 +55,7 @@ pre-push は、現在の規則に合う手元の注釈付きタグを公式リ�
    git rev-parse HEAD
    ```
 
-2. 公式リポジトリの Actions で、その SHA の `main` への push に対して `Public data check` と `pi-po CI` が成功したことを確認します。発行権限を持つアカウントで、タグに使う Git の名前とメールアドレスが公開用であることを確認し、次を実行します。発行コマンドは公式 `main` との一致と履歴検査の合格を確認し、タグをローカルに作成します。
+2. 公式リポジトリの Actions で、その SHA の `main` への push に対して `Public data check` が成功したことを確認します。発行権限を持つアカウントで、タグに使う Git の名前とメールアドレスが公開用であることを確認し、次を実行します。発行コマンドは公式 `main` との一致と履歴検査の合格を確認し、タグをローカルに作成します。
 
    ```sh
    node scripts/check-public-data.mjs issue-checkpoint

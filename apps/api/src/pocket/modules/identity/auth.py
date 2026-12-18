@@ -7,6 +7,7 @@ import re
 import secrets
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import urlencode, urlsplit
 from uuid import uuid4
@@ -15,6 +16,8 @@ import httpx
 import jwt
 import qrcode
 from asyncpg import Connection
+from azure.core.exceptions import AzureError
+from azure.identity.aio import ManagedIdentityCredential
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -431,36 +434,54 @@ async def entra_start():
     return response
 
 
-def _client_proof(endpoint: str) -> dict[str, str]:
+def _certificate_assertion(endpoint: str, pem_file: Path) -> str:
+    pem = pem_file.read_bytes()
+    certificate = x509.load_pem_x509_certificate(pem)
+    key = serialization.load_pem_private_key(pem, password=None)
+    if not isinstance(key, rsa.RSAPrivateKey) or key.public_key() != certificate.public_key():
+        raise ValueError("Invalid Entra signing key")
+    now = int(time.time())
+    return jwt.encode(
+        {
+            "aud": endpoint,
+            "iss": settings.entra_client_id,
+            "sub": settings.entra_client_id,
+            "jti": str(uuid4()),
+            "nbf": now - 30,
+            "iat": now,
+            "exp": now + 300,
+        },
+        key,
+        algorithm="PS256",
+        headers={"x5t#S256": bytes_to_base64url(certificate.fingerprint(hashes.SHA256()))},
+    )
+
+
+async def _managed_identity_assertion(identity_id: str) -> str:
+    try:
+        async with asyncio.timeout(10), ManagedIdentityCredential(client_id=identity_id) as credential:
+            token = await credential.get_token("api://AzureADTokenExchange/.default")
+            if not token.token:
+                raise ValueError("Missing managed identity assertion")
+            return token.token
+    except (AzureError, OSError, ValueError):
+        raise HttpError(503, "Entra IDに接続できませんでした。時間をおいてお試しください。") from None
+
+
+async def _client_proof(endpoint: str) -> dict[str, str]:
     """Only OIDC needs this credential. Passkey sign-in stays independent."""
-    if settings.entra_client_pem_file:
-        pem = settings.entra_client_pem_file.read_bytes()
-        certificate = x509.load_pem_x509_certificate(pem)
-        key = serialization.load_pem_private_key(pem, password=None)
-        if not isinstance(key, rsa.RSAPrivateKey) or key.public_key() != certificate.public_key():
-            raise ValueError("Invalid Entra signing key")
-        now = int(time.time())
-        assertion = jwt.encode(
-            {
-                "aud": endpoint,
-                "iss": settings.entra_client_id,
-                "sub": settings.entra_client_id,
-                "jti": str(uuid4()),
-                "nbf": now - 30,
-                "iat": now,
-                "exp": now + 300,
-            },
-            key,
-            algorithm="PS256",
-            headers={"x5t#S256": bytes_to_base64url(certificate.fingerprint(hashes.SHA256()))},
-        )
-        return {
-            "client_assertion_type": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
-            "client_assertion": assertion,
-        }
-    if settings.entra_client_secret:
+    if settings.entra_managed_identity_client_id:
+        assertion = await _managed_identity_assertion(settings.entra_managed_identity_client_id)
+    elif settings.entra_client_pem_file:
+        assertion = await asyncio.to_thread(_certificate_assertion, endpoint, settings.entra_client_pem_file)
+    elif settings.entra_client_secret:
         return {"client_secret": settings.entra_client_secret.get_secret_value()}
-    raise ValueError("Missing Entra client credential")
+    else:
+        raise ValueError("Missing Entra client credential")
+    return {
+        "client_assertion_type": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+        "client_assertion": assertion,
+    }
 
 
 async def _finish_entra(request: Request, authority: str) -> Response:
@@ -491,7 +512,7 @@ async def _finish_entra(request: Request, authority: str) -> Response:
     try:
         async with httpx.AsyncClient(timeout=10) as client:
             metadata = await _discover(client, authority)
-            proof = await asyncio.to_thread(_client_proof, metadata["token_endpoint"])
+            proof = await _client_proof(metadata["token_endpoint"])
             tokens = await _identity_json(
                 client,
                 metadata["token_endpoint"],

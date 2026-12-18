@@ -112,13 +112,15 @@ SCIMの `active=false` や削除、pi-poでの手動停止を受けたら、pi-p
 
 | 設定 | 初版での扱い |
 | --- | --- |
-| **OIDCのアプリ登録** | 自社テナント限定で登録し、プラットフォームは **Web**。FastAPIがコールバックを受けるため、許可するリダイレクトURIに環境ごとの `https://<pi-poのドメイン>/api/entra/callback` を登録する。分離したローカル検証環境の例は `http://localhost:3300/api/entra/callback`。テナントID・クライアントIDとFastAPI用のクライアント資格情報を構成する。FastAPIは証明書またはクライアントシークレットのどちらか一つを使う。[Microsoftのアプリ登録](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app)、[リダイレクトURI](https://learn.microsoft.com/en-us/entra/identity-platform/reply-url) |
+| **OIDCのアプリ登録** | 自社テナント限定で登録し、プラットフォームは **Web**。FastAPIがコールバックを受けるため、許可するリダイレクトURIに環境ごとの `https://<pi-poのドメイン>/api/entra/callback` を登録する。分離したローカル検証環境の例は `http://localhost:3300/api/entra/callback`。テナントID・クライアントIDとFastAPI用のクライアント資格情報を構成する。FastAPI はフェデレーション資格情報（FIC）、証明書、クライアントシークレットのいずれか1方式を使う。[Microsoftのアプリ登録](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app)、[リダイレクトURI](https://learn.microsoft.com/en-us/entra/identity-platform/reply-url) |
 | **会社PC・対象社員** | エンタープライズ アプリへの割り当てを検証グループから始める。会社PCに限定する場合は、初回登録のOIDCに対象アプリ向けの条件付きアクセスを適用し、準拠デバイスなど必要な条件を検証する。既存のEntra認証方法とMFAを使う。障害時のログインはpi-poのパスキーと社員台帳の利用資格で判定する。[アプリの割り当て](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/assign-user-or-group-access-portal)、[条件付きアクセス](https://learn.microsoft.com/en-us/entra/identity/conditional-access/overview) |
 | **SCIMのプロビジョニング（会社環境）** | OIDCとは別に、エンタープライズ アプリのプロビジョニングで `https://<pi-poのドメイン>/scim/v2`、専用Bearerトークン、対象社員、属性マッピングを設定する。先にテストユーザーを同期し、その社員でOIDCから登録までを通す。[MicrosoftのSCIM設定](https://learn.microsoft.com/en-us/entra/identity/app-provisioning/use-scim-to-provision-users-and-groups) |
 
 **OIDCの実装境界。** ブラウザからFastAPIの `/api/entra/start` を開き、Entraへリダイレクトする。FastAPIが認可コードフロー（PKCE S256）のコード交換と、`state`、`nonce`、IDトークンの署名・発行者・対象・有効期限・テナントを検証する。登録画面には短時間のHttpOnly Cookieを使う。EntraのIDトークンは本人確認に使い、パスキー登録後のアプリセッションはpi-poが発行する。[MicrosoftのOIDC](https://learn.microsoft.com/en-us/entra/identity-platform/v2-protocols-oidc)、[認可コードフロー](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow)
 
-**コード交換時のクライアント認証。** 証明書方式では公開証明書をEntraのアプリ登録に追加する。FastAPIだけに証明書と対応するRSA秘密鍵をまとめたPEMを読み取り専用で渡し、`ENTRA_CLIENT_PEM_FILE` で指定する。トークンエンドポイント宛てに有効期間5分の `client_assertion` をPS256で署名する。個人Azureでは `entraClientPem` をAPIの `/run/entra/client.pem` にマウントする。配備テンプレートで証明書を選ぶ場合は `POCKET_ENTRA_CLIENT_PEM` を用いる。別の構成では従来の `ENTRA_CLIENT_SECRET` 方式も使える。両方の同時設定は起動時に拒否する。ローカルで署名検証と資格情報の切り替えを試験済み。個人Azureでも検証テナントでのコード交換から、社員台帳の照合とQR発行まで確認した。
+**コード交換時のクライアント認証。** FIC 方式では、API が `ENTRA_MANAGED_IDENTITY_CLIENT_ID` で指定した専用マネージド ID を使い、`api://AzureADTokenExchange/.default` 向けの短命トークンを取得する。認可コードと PKCE の `code_verifier` を送るとき、このトークンを `client_assertion` に、Web アプリの `ENTRA_CLIENT_ID` を `client_id` に指定する。Azure での FIC による初回サインインから QR 発行までの通し試験は未実施。
+
+**証明書とシークレット。** 証明書方式では公開証明書をEntraのアプリ登録に追加する。FastAPIだけに証明書と対応するRSA秘密鍵をまとめたPEMを読み取り専用で渡し、`ENTRA_CLIENT_PEM_FILE` で指定する。トークンエンドポイント宛てに有効期間5分の `client_assertion` をPS256で署名する。個人Azureでは `entraClientPem` をAPIの `/run/entra/client.pem` にマウントする。配備テンプレートで証明書を選ぶ場合は `POCKET_ENTRA_CLIENT_PEM` を用いる。別の構成では従来の `ENTRA_CLIENT_SECRET` 方式も使える。API は複数方式の同時設定を起動時に拒否する。ローカルで署名検証と資格情報の切り替えを試験済み。個人Azureでも検証テナントでのコード交換から、社員台帳の照合とQR発行まで確認した。
 
 **登録のやり直し。** ブラウザがHTMLを要求した場合、`/api/entra/start`・`/api/entra/callback` での認証エラーは登録用Cookieを破棄して `/setup/?error=…` に303で戻す。接続障害（`unavailable`）、本人確認の未完了（`identity`）、利用対象外（`employee`）を区別し、再試行やIT部門への問い合わせを案内する。元の認可コードや外部エラーの詳細は転送しない。APIクライアントには元のHTTPステータスとJSONを返す。
 
@@ -286,7 +288,7 @@ JavaScriptはルートの **pnpm workspace** で `apps/mobile`、`apps/registrat
 | --- | --- |
 | **社員向け初回登録Web `/setup/`** | `apps/registration`。会社PCでのEntra OIDC本人確認、スマホでのQR読み取り、PCでの照合コード確認と確定を3段階で案内する。登録専用セッションを使う。日常のお知らせ・チャットはネイティブの社員アプリで開く。 |
 | **管理Web `/admin/`** | `apps/web`。IT担当者がpi-poのパスキーでサインインし、初報・続報のプレビュー、発信・既読と配信状況の集計、未読者への再通知、社員管理を行う。管理操作はFastAPIがIT担当者の権限を確認する。 |
-| **Expo Web** | ローカル開発・検証用のブラウザプレビュー。Azureの構成では `POCKET_MOBILE_PREVIEW=false` を設定し、社員向けWebの提供は `/setup/` の登録操作とする。[ExpoのWeb対応](https://docs.expo.dev/workflow/web/) |
+| **Expo Web** | ローカル開発・検証用のモバイルプレビュー。Windows 上の FastAPI でも `/groups/test` や `/notices/test` のような詳細 URL に Expo Web の `index.html` を返す。Azure では `POCKET_MOBILE_PREVIEW=false` を設定し、社員向け Web は `/setup/` で初回登録を提供する。[Expo の Web 対応](https://docs.expo.dev/workflow/web/) |
 
 WebはそれぞれのSPA（`ssr: false`）の `index.html` と静的アセットを個別のイメージに収める。アセットの公開パスは社員登録Webが `/pocket-setup-assets/`、管理Webが `/pocket-web-assets/`。OIDCコールバックはFastAPIが受けて `/setup/` に戻す。旧 `/admin/register` と `/admin/?enroll=1` はゲートウェイが `/setup/` に転送する。存在しない静的アセットは404を返す。社員登録、管理者ログイン、発信から閲覧・既読集計までをブラウザで確認する。[React RouterのSPAガイド](https://reactrouter.com/how-to/spa)
 
@@ -329,6 +331,8 @@ WebはそれぞれのSPA（`ssr: false`）の `index.html` と静的アセット
 
 Container Apps の各段階には `azd up` を使う。配備前に入力を検証し、`foundation` では azd とローカル入力の対象サブスクリプションを照合する。v1・v2 ともに、基盤が使う7つの Azure リソースプロバイダーを確認し、未登録分を Azure CLI で登録する。全件が `Registered` になるのを最長30分待ち、確認してから Bicep を適用する。[構築手順と登録に必要な権限](setup/01-prerequisites.md)
 
+v2 の `foundation` は API の OIDC 認証専用にユーザー割り当てマネージド ID（UAMI）を作成する。名前は `id-<environmentName>-<productName>-api-oidc`。ACR からイメージを取得する ID とは分け、専用 ID には Azure ロールを付与しない。既存の v2 基盤には同じ [Bicep モジュール](../infra/modules/services/api-oidc-identity.bicep) を単独で増分配備できる。
+
 イメージを ACR に格納し、`gateway` で取得した既定 FQDN を CNAME の宛先に、所有権確認 ID を TXT に登録する。Container Apps のマネージド証明書を関連付け、その ID を `customDomainCertificateId` に保存する。公開ホストで HTTPS を確認し、Entra の戻り先、WebAuthn の RP ID、モバイルアプリの接続先をそのホストに揃える。`migration` で作成した DB 移行ジョブを手動で実行し、成功を確認してから `apps` を適用する。[ゲートウェイの手順](setup/02-gateway.md)・[azd ワークフロー](../azure.yaml)
 
 dev・stg・prod は同じアプリ構成と配備手順を使い、入力の `configFile` で[公開環境設定](../infra/config/)を選ぶ。その `capacityProfile` がSKUとリソースサイズを決める。容量設定は命名に使う `environmentName` と独立して選べる。devの初期値は登録者が最大100人程度の利用を想定し、Consumptionの公開ゲートウェイ、社員登録Web、管理Web、APIをそれぞれ1〜2レプリカ、ワーカーを1レプリカ固定とする。DB移行ジョブは移行時に手動実行する。[環境別のサイズ定義](../infra/config/capacity/)・[配備先の準備](setup/01-prerequisites.md)
@@ -340,9 +344,9 @@ dev・stg・prod は同じアプリ構成と配備手順を使い、入力の `c
 ### 配備とリリース
 
 - **配備単位。** 公開ゲートウェイ、社員登録Web、管理Web、APIを別々のイメージとしてACRに登録し、使用するダイジェストを固定する。ワーカーとDB移行ジョブはAPIと同じイメージを使う。
-- **認証と台帳同期。** Azureと同一テナントで単一テナントのWebアプリを登録し、ゲートウェイの公開ホストを使ってOIDCの戻り先を設定する。現行APIのクライアント認証は証明書またはシークレットに対応する。API専用UAMIを信頼するフェデレーション資格情報（FIC）を使うには、APIとBicepへの追加実装が必要。API起動後に専用Bearerで[SCIMを設定](setup/05-provisioning.md)し、検証ユーザーを同期してから初回SSO・パスキー登録を確認する。SCIMのフェデレーションには別途実装が必要。この構成での配備・通し試験は未実施。[Microsoft Entra IDの設定](setup/03-entra.md)
-- **ビルドと検証。** [CI](../.github/workflows/ci.yml) でAPIのRuff・Pyright・pytest、OpenAPIの生成型、フロントエンドのLint・型チェックとモバイルのJest、Bicepテンプレートとパラメーターファイルのコンパイル、Composeのビルド・疎通と両Webの個別置換を確認する。CIは配備を実行しない。インフラを適用する前にBicepの `what-if` で対象リソースと差分を確認する。[Bicepのwhat-if](https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/deploy-what-if)
-- **機微情報の検査。** Gitフックがステージ内容・コミット情報・履歴を検査する。GitHub ActionsはPRの仮マージ結果とマージ後の `main` をそれぞれ検査する。両方のCIに合格し、公式 `main` の履歴検査を終えたコミットには、発行権限を持つ人が規則の版を含む注釈付きタグを発行する。以後の履歴検査では、同じ版で確認済みの範囲をこのタグから特定する。[機微情報チェックと監査タグ](public-data-check.md)
+- **認証と台帳同期。** Azureと同一テナントで単一テナントのWebアプリを登録し、ゲートウェイの公開ホストを使ってOIDCの戻り先を設定する。FIC を使う場合は、専用 UAMI の `principalId` を Entra に Subject として登録する。v2 の `apps` では `apiOidcIdentityId`（リソース ID）と `apiOidcClientId`（UAMI のクライアント ID）を両方指定し、専用 UAMI を API だけに割り当てる。ACR のイメージ取得には引き続き `registryIdentityId` を使う。API起動後に専用Bearerで[SCIMを設定](setup/05-provisioning.md)し、検証ユーザーを同期してから初回SSO・パスキー登録を確認する。SCIMのフェデレーションには別途実装が必要。この構成での配備・通し試験は未実施。[Microsoft Entra IDの設定](setup/03-entra.md)
+- **ビルドと検証。** Git フックを有効にしたクローンでは、push 前の機微情報チェックに合格し、送信する更新があれば `pnpm verify` を実行する。テストが失敗すると push を中断する。手動で起動する `pi-po CI` は、API の Ruff・Pyright・pytest、OpenAPI の生成型、フロントエンドの lint・型チェックとモバイルの Jest、Bicep テンプレートとパラメーターファイルのコンパイルを実行する。Docker Compose のビルド、スモークテストと両 Web の個別置換も確認する。インフラを適用する前に Bicep の `what-if` で対象リソースと差分を確認する。[ローカルテストの手順](local-tests.md)・[手動 CI](../.github/workflows/ci.yml)・[Bicep の what-if](https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/deploy-what-if)
+- **機微情報の検査。** Git フックがステージ内容・コミット情報・履歴を検査する。GitHub Actions の `Public data check` は PR と push で自動実行し、公式 `main` へのマージに必須のステータスチェックはこの1件とする。対象の `main` コミットがこの検査に合格し、ローカルで公式履歴の検査を終えたら、発行権限を持つ人が規則の版を含む注釈付きタグを発行する。以後はこのタグから検査済みの範囲を特定する。[機微情報チェックと監査タグ](public-data-check.md)
 - **DB移行。** 配備先でリリースを直列化し、Alembicを専用のContainer Apps Jobで一度実行してから新リビジョンへ切り替える。スキーマの追加、利用するコードへの切り替え、旧項目の削除を別リリースに分け、切り戻し期間は新旧リビジョンの読み書きを成立させる。DBの復元はデータ障害時の復旧手順として扱う。[Container Apps Jobs](https://learn.microsoft.com/en-us/azure/container-apps/jobs)
 - **WebとAPIのリリース。** 社員登録Web、管理Web、公開ゲートウェイ、APIごとにリビジョンを作る。対象アプリの新リビジョンを検証し、そのアプリのトラフィックを切り替える。監視期間中は旧リビジョンを保持し、異常時は対象アプリのトラフィックを旧リビジョンへ戻す。WebのHTMLは毎回再検証し、ハッシュ付きアセットはキャッシュする。[Container AppsのBlue/Greenデプロイ](https://learn.microsoft.com/en-us/azure/container-apps/blue-green-deployment)・[Viteのビルド後の読込エラー対策](https://vite.dev/guide/build.html#load-error-handling)
 - **配備テンプレートの資格情報。** `POCKET_ENTRA_CLIENT_PEM` はAPIだけに、`POCKET_APNS_KEY_PEM` はワーカーだけにマウントする。APIとワーカーでAPNsの有効状態・環境・Bundle IDを揃える。SCIMの専用トークンやDBの接続URIを環境別に保護し、機密値が入ったパラメーターの生成物を共有しない。

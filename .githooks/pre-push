@@ -1,2 +1,2 @@
 #!/bin/sh
-exec node scripts/check-public-data.mjs push
+exec node scripts/pre-push.mjs

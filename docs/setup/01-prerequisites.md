@@ -46,7 +46,7 @@ azd env set AZURE_LOCATION $settings.location
 | --- | --- |
 | VNet・プライベート DNS、PostgreSQL | `Microsoft.Network`、`Microsoft.DBforPostgreSQL` |
 | Container Apps、Log Analytics | `Microsoft.App`、`Microsoft.OperationalInsights` |
-| ACR、イメージ取得用 ID、Key Vault | `Microsoft.ContainerRegistry`、`Microsoft.ManagedIdentity`、`Microsoft.KeyVault` |
+| ACR、イメージ取得用 ID、API の OIDC 専用 ID（v2）、Key Vault | `Microsoft.ContainerRegistry`、`Microsoft.ManagedIdentity`、`Microsoft.KeyVault` |
 
 未登録のものにだけ登録を要求し、登録中のものは完了を待ちます。7件すべてが `Registered` になると基盤の配備に進みます。登録には対象サブスクリプションで該当プロバイダーの `/register/action` 権限が必要です。権限不足や待機上限（30分）で停止した場合は、表示されたプロバイダーの状態と権限を確認して再実行します。[Azure リソースプロバイダーの登録](https://learn.microsoft.com/azure/azure-resource-manager/management/resource-providers-and-types#register-resource-provider)
 
