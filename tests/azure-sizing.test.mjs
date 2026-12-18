@@ -32,11 +32,16 @@ function snapshotProject(t, profile) {
   const env = { ...process.env, AZURE_ENV_NAME: profile, POCKET_DB_ADMIN_PASSWORD: fixture,
     POCKET_DATABASE_URL: fixture, POCKET_MIGRATION_DATABASE_URL: fixture, POCKET_ENTRA_CLIENT_SECRET: fixture,
     POCKET_ENTRA_CLIENT_PEM: "", POCKET_APNS_KEY_PEM: "", POCKET_SCIM_TOKEN: fixture };
-  return (config) => {
+  return (config, credentialEnvironment = {}, expectedDiagnostic) => {
     writeFileSync(join(local, "params.local.json"), JSON.stringify(config));
-    execFileSync(process.env.BICEP_CLI || "bicep", ["snapshot", param, "--mode", "overwrite",
+    const takeSnapshot = () => execFileSync(process.env.BICEP_CLI || "bicep", ["snapshot", param, "--mode", "overwrite",
       "--subscription-id", config.subscriptionId, "--tenant-id", config.subscriptionId, "--location", config.location],
-    { cwd: tmp, env });
+    { cwd: tmp, env: { ...env, ...credentialEnvironment }, stdio: "pipe" });
+    if (expectedDiagnostic) {
+      assert.throws(takeSnapshot, expectedDiagnostic);
+      return;
+    }
+    takeSnapshot();
     const snapshot = readJson(join(tmp, "infra/main.snapshot.json"));
     assert.deepEqual(snapshot.diagnostics, [], config.phase);
     return snapshot.predictedResources;
@@ -65,6 +70,9 @@ for (const profile of ["dev", "stg", "prod"]) {
     const prefix = `${environmentName}-${example.productName}`;
     const rg = `rg-${prefix}-svc`;
     const groupId = `/subscriptions/${example.subscriptionId}/resourceGroups/${rg}`;
+    const oidcName = `id-${prefix}-api-oidc`;
+    const oidcResourceId = `${groupId}/providers/Microsoft.ManagedIdentity/userAssignedIdentities/${oidcName}`;
+    const oidcClientId = "00000000-0000-0000-0000-000000000002";
     const profileOptions = readJson(join(root, "infra/config", profile + ".json"));
     const size = {};
     for (const area of ["container-apps", "postgresql", "container-registry"]) {
@@ -74,6 +82,7 @@ for (const profile of ["dev", "stg", "prod"]) {
     }
     for (const [phase, expected] of Object.entries(phaseApps)) {
       const config = { ...example, environmentName, phase };
+      if (profile === "dev") Object.assign(config, { apiOidcIdentityId: oidcResourceId, apiOidcClientId: oidcClientId });
       if (phase !== "foundation") Object.assign(config, gatewaySettings(groupId));
       if (phase === "migration" || phase === "apps") {
         config.imageDigest = digest;
@@ -83,11 +92,38 @@ for (const profile of ["dev", "stg", "prod"]) {
         registrationImageDigest: digest, webImageDigest: digest,
         entraTenantId: example.subscriptionId, entraClientId: example.subscriptionId,
       });
-      const resources = predict(config);
+      const credentials = profile === "dev" ? { POCKET_ENTRA_CLIENT_SECRET: "" } :
+        profile === "stg" ? { POCKET_ENTRA_CLIENT_SECRET: "", POCKET_ENTRA_CLIENT_PEM: fixture } : {};
+      const resources = predict(config, credentials);
       const groups = resources.filter((r) => r.type === "Microsoft.Resources/resourceGroups");
       assert.deepEqual(groups.map((g) => g.name), phase === "foundation" ? [rg] : []);
+      const identities = resources.filter((r) => r.type === "Microsoft.ManagedIdentity/userAssignedIdentities");
+      assert.deepEqual(identities.map((r) => r.name).sort(),
+        phase === "foundation" ? [oidcName, `${prefix}-registry-pull`].sort() : []);
+      if (phase === "foundation") {
+        const oidc = identities.find((r) => r.name === oidcName);
+        assert.equal(oidc.location, config.location);
+        assert.equal(oidc.id.toLowerCase(),
+          `${groupId}/providers/Microsoft.ManagedIdentity/userAssignedIdentities/${oidcName}`.toLowerCase());
+        const assignments = resources.filter((r) => r.type === "Microsoft.Authorization/roleAssignments");
+        assert.equal(assignments.length, 1);
+        const registry = resources.find((r) => r.type === "Microsoft.ContainerRegistry/registries");
+        assert.ok(assignments[0].id.toLowerCase().startsWith(registry.id.toLowerCase() + "/"));
+      }
       const apps = resources.filter((r) => r.type === "Microsoft.App/containerApps");
       const jobs = resources.filter((r) => r.type === "Microsoft.App/jobs");
+      for (const workload of [...apps, ...jobs]) {
+        const isApi = workload.name === prefix + "-api";
+        const expectedIds = [config.registryIdentityId];
+        if (isApi && profile === "dev") expectedIds.push(oidcResourceId);
+        assert.deepEqual(Object.keys(workload.identity.userAssignedIdentities).sort(), expectedIds.sort());
+        assert.deepEqual(workload.properties.configuration.registries.map((r) => r.identity), [config.registryIdentityId]);
+        const env = workload.properties.template.containers[0].env ?? [];
+        // Secure settings can leave the predicted env array as an ARM expression.
+        const environment = JSON.stringify(env);
+        assert.equal(environment.includes("ENTRA_MANAGED_IDENTITY_CLIENT_ID"), isApi && profile === "dev");
+        if (isApi && profile === "dev") assert.ok(environment.includes(oidcClientId));
+      }
       assert.deepEqual(apps.map((app) => app.name).sort(), expected.map((n) => prefix + "-" + n));
       for (const app of apps) {
         assert.ok(app.id.toLowerCase().startsWith(groupId.toLowerCase() + "/"), app.id);
@@ -131,6 +167,22 @@ for (const profile of ["dev", "stg", "prod"]) {
   });
 }
 
+test("apps rejects missing and conflicting Entra credentials before deployment", (t) => {
+  const predict = snapshotProject(t, "dev");
+  const example = readJson(join(root, "params/dev.example.json"));
+  const prefix = `${example.environmentName}-${example.productName}`;
+  const groupId = `/subscriptions/${example.subscriptionId}/resourceGroups/rg-${prefix}-svc`;
+  const id = `${groupId}/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-${prefix}-api-oidc`;
+  const config = { ...example, ...gatewaySettings(groupId), phase: "apps", imageDigest: digest,
+    registrationImageDigest: digest, webImageDigest: digest, entraTenantId: example.subscriptionId,
+    entraClientId: example.subscriptionId, apiOidcIdentityId: id, apiOidcClientId: "00000000-0000-0000-0000-000000000002" };
+  predict(config, {}, /exactly one Entra client credential/);
+  predict(config, { POCKET_ENTRA_CLIENT_SECRET: "", POCKET_ENTRA_CLIENT_PEM: fixture }, /exactly one Entra/);
+  const legacy = { ...config, apiOidcIdentityId: "", apiOidcClientId: "" };
+  predict(legacy, { POCKET_ENTRA_CLIENT_PEM: fixture }, /exactly one Entra/);
+  predict(legacy, { POCKET_ENTRA_CLIENT_SECRET: "" }, /exactly one Entra/);
+});
+
 test("version 1 keeps the existing group and the original foundation and workload names", (t) => {
   const predict = snapshotProject(t, "dev");
   const example = readJson(join(root, "params/dev.example.json"));
@@ -142,6 +194,8 @@ test("version 1 keeps the existing group and the original foundation and workloa
   const groupId = `/subscriptions/${config.subscriptionId}/resourceGroups/rg-existing`;
   const resources = predict(config);
   assert.ok(resources.every((r) => r.type !== "Microsoft.Resources/resourceGroups"));
+  assert.deepEqual(resources.filter((r) => r.type === "Microsoft.ManagedIdentity/userAssignedIdentities")
+    .map((r) => r.name), ["pocket-dev-registry-pull"]);
   const vnet = resources.find((r) => r.type === "Microsoft.Network/virtualNetworks");
   assert.equal(vnet.name, "pocket-dev-vnet");
   assert.ok(vnet.id.toLowerCase().startsWith(groupId.toLowerCase() + "/"));

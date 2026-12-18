@@ -52,6 +52,7 @@ function fixture(t) {
     ".githooks/pre-commit",
     ".githooks/commit-msg",
     ".githooks/pre-push",
+    "scripts/pre-push.mjs",
     "scripts/check-public-data.mjs",
     "scripts/public-data-checkpoint.mjs",
     "scripts/public-data-rules.mjs",
@@ -61,6 +62,8 @@ function fixture(t) {
     copyFileSync(join(source, name), destination);
     if (name.startsWith(".githooks/")) chmodSync(destination, 0o755);
   }
+  // Exercise the real hook in isolation without recursively running the full suite.
+  write("scripts/verify.mjs", "console.log('fixture tests passed');\n");
   passed(git("config", "core.hooksPath", ".githooks"));
   write(".gitignore", "/.local/\n");
   passed(git("add", "--", ".gitignore"));
@@ -152,6 +155,26 @@ test("optional private terms are checked without disclosing the dictionary entry
   blocked(result, term.toUpperCase());
   assert.ok(!result.output.includes(term));
   assert.ok(result.output.includes("private-term"));
+});
+
+test("pre-push requires a passing local run for the outgoing tree", (t) => {
+  const { directory, git, write } = fixture(t);
+  const remote = join(directory, "remote.git");
+  passed(git("init", "--quiet", "--bare", remote));
+  passed(git("remote", "add", "local", remote));
+  const push = () => git("push", "local", "main");
+  write("scripts/verify.mjs", "console.error('fixture tests failed'); process.exit(1);\n");
+  const failure = push();
+  assert.notEqual(failure.status, 0);
+  assert.match(failure.output, /fixture tests failed/);
+  assert.notEqual(git("--git-dir", remote, "rev-parse", "--verify", "refs/heads/main").status, 0);
+  write("scripts/verify.mjs", "console.log('fixture tests passed');\n");
+  write(".gitignore", "/.local/\n/uncommitted/\n");
+  assert.match(push().output, /code being pushed/);
+  write(".gitignore", "/.local/\n");
+  const success = push();
+  passed(success);
+  assert.match(success.output, /fixture tests passed/);
 });
 
 test("pre-push checks an intermediate commit even when the new tip is clean", (t) => {

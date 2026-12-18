@@ -17,13 +17,14 @@ try {
     cwd: api,
     maxBuffer: 8 * 1024 * 1024,
   }));
-  execFileSync("pnpm", ["exec", "openapi-typescript", source, "-o", generated], {
+  const cli = join(client, "node_modules/openapi-typescript/bin/cli.js");
+  execFileSync(process.execPath, [cli, source, "-o", generated], {
     cwd: client,
     stdio: "inherit",
   });
   const next = readFileSync(generated, "utf8");
   if (process.argv.includes("--check")) {
-    if (readFileSync(destination, "utf8") !== next) {
+    if (readFileSync(destination, "utf8").replaceAll("\r\n", "\n") !== next.replaceAll("\r\n", "\n")) {
       console.error("OpenAPI types are out of date. Run pnpm api:generate.");
       process.exitCode = 1;
     }

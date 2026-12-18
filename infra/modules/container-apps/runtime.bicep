@@ -22,6 +22,10 @@ param prefix string
 param environmentId string
 param registryServer string
 param registryIdentityId string
+param apiOidcIdentity {
+  id: string
+  clientId: string
+}?
 param repository string
 @minLength(71)
 @maxLength(71)
@@ -116,6 +120,7 @@ var apiEnv = concat(
   ],
   empty(entraClientSecret) ? [] : [{ name: 'ENTRA_CLIENT_SECRET', secretRef: 'entra-client-secret' }],
   empty(entraClientPem) ? [] : [{ name: 'ENTRA_CLIENT_PEM_FILE', value: '/run/entra/client.pem' }],
+  apiOidcIdentity == null ? [] : [{ name: 'ENTRA_MANAGED_IDENTITY_CLIENT_ID', value: apiOidcIdentity!.clientId }],
   empty(scimToken) ? [] : [{ name: 'SCIM_TOKEN', secretRef: 'scim-token' }]
 )
 
@@ -168,7 +173,9 @@ resource migration 'Microsoft.App/jobs@2025-01-01' = {
 resource api 'Microsoft.App/containerApps@2025-01-01' = if (deployApi) {
   name: '${prefix}-api'
   location: location
-  identity: pullIdentity
+  identity: apiOidcIdentity == null ? pullIdentity : union(pullIdentity, {
+    userAssignedIdentities: { '${apiOidcIdentity!.id}': {} }
+  })
   properties: {
     environmentId: environmentId
     workloadProfileName: 'Consumption'

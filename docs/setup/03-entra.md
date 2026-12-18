@@ -11,21 +11,31 @@ pi-po は、初回のパスキー登録で OpenID Connect（OIDC）による本�
 
 ## API のクライアント認証を設定する
 
-現行の API では、認可コードを交換するために次のいずれか一方を設定します。テナント ID やアプリ ID などの環境固有の値は `.local/` に記録し、秘密鍵やシークレットの値はアクセスを制限した保管庫に保存します。
+API が認可コードを交換する際の認証方式を次の3つから1つ選びます。複数を同時に設定することはできません。テナント ID やアプリ ID などの環境固有の値は `.local/` に記録し、秘密鍵やシークレットの値はアクセスを制限した保管庫に保存します。
 
 | 方式 | Entra のアプリ登録 | 第4章で使用する設定 |
 | --- | --- | --- |
+| フェデレーション資格情報（FIC） | Web アプリに API 専用のマネージド ID を信頼する FIC を登録 | v2 の `apps` で `apiOidcIdentityId` と `apiOidcClientId` を指定。API には `ENTRA_MANAGED_IDENTITY_CLIENT_ID` が渡る |
 | 証明書 | 「証明書とシークレット」→「証明書」に公開証明書を登録 | 対応する RSA 秘密鍵と証明書をまとめた PEM を Bicep の保護パラメーター `entraClientPem` に指定。API には `ENTRA_CLIENT_PEM_FILE` でマウント先のパスが渡る |
 | クライアントシークレット | 「証明書とシークレット」でクライアントシークレットを作成 | シークレットの値を保護パラメーター `entraClientSecret` に指定。API には `ENTRA_CLIENT_SECRET` として渡る |
 
-Azure では証明書方式での本人確認と登録用 QR の発行を確認済みです。[API の実装](../../apps/api/src/pocket/modules/identity/auth.py)・[Microsoft の証明書資格情報](https://learn.microsoft.com/en-us/entra/identity-platform/certificate-credentials)
+Azure では証明書方式での本人確認と登録用 QR の発行を確認済みです。FIC での初回サインインから QR 発行までの通し試験は未実施です。[API の実装](../../apps/api/src/pocket/modules/identity/auth.py)・[Microsoft の証明書資格情報](https://learn.microsoft.com/en-us/entra/identity-platform/certificate-credentials)
 
 ### フェデレーション資格情報を使う場合
 
-フェデレーション資格情報（FIC）を使うには、API と Bicep にマネージド ID を使ったクライアント認証を追加する必要があります。Azure パブリッククラウドでは次の設定を使います。
+v2 の `foundation` は API 専用のユーザー割り当てマネージド ID（UAMI）を作成します。[既存の v2 基盤への単独配備](../../infra/README.md)も可能です。Azure パブリッククラウドでの設定手順は次のとおりです。
 
-1. 同じテナントに API 専用のユーザー割り当てマネージド ID（UAMI）を作成します。リソース ID は API の Container App への割り当てに、UAMI のクライアント ID は API 実行時の ID 選択に使います。この UAMI を使えるのは API のみとし、イメージ取得には第1章の pull 用 UAMI を使います。
-2. Entra の「アプリの登録」から上記の Web アプリを開き、「証明書とシークレット」→「フェデレーション資格情報」で「マネージド ID」を選びます。API 専用 UAMI を選択して保存し、以下の値を確認します。UAMI を再作成した場合は新しいプリンシパル ID で FIC を更新します。[マネージド ID を信頼するアプリ登録](https://learn.microsoft.com/en-us/entra/workload-id/workload-identity-federation-config-app-trust-managed-identity)
+1. `foundation` の配備出力を確認し、以下の対応で設定します。既存の基盤で専用 ID を単独配備した場合は、中央列の出力を使います。
+
+   | `foundation` の出力 | 単独配備の出力 | 設定先と用途 |
+   | --- | --- | --- |
+   | `PIPO_API_OIDC_IDENTITY_ID` | `resourceId` | `params.local.json` の `apiOidcIdentityId`。API の Container App に割り当てる UAMI の Azure リソース ID |
+   | `PIPO_API_OIDC_CLIENT_ID` | `clientId` | `params.local.json` の `apiOidcClientId`。API がトークン取得時に選択する UAMI のクライアント ID |
+   | `PIPO_API_OIDC_PRINCIPAL_ID` | `principalId` | Entra に登録する FIC の Subject |
+
+   `entraClientId` には Web アプリのアプリケーション（クライアント）ID を指定します。`entraClientId` と `apiOidcClientId` に同じ ID を指定すると起動時の検証に失敗します。ACR のイメージ取得には従来どおり `registryIdentityId` の UAMI を使います。
+
+2. Entra の「アプリの登録」から上記の Web アプリを開き、「証明書とシークレット」→「フェデレーション資格情報」で「マネージド ID」を選びます。API 専用 UAMI を選択して保存し、以下の値を確認します。UAMI を再作成した場合は3つの値を再確認し、FIC と配備設定を更新してください。[マネージド ID を信頼するアプリ登録](https://learn.microsoft.com/en-us/entra/workload-id/workload-identity-federation-config-app-trust-managed-identity)
 
    | 設定 | 照合する値 |
    | --- | --- |
@@ -33,6 +43,10 @@ Azure では証明書方式での本人確認と登録用 QR の発行を確認�
    | Subject | API 専用 UAMI のプリンシパル ID（`principalId`） |
    | Audience | `api://AzureADTokenExchange` |
 
-3. 実装後、API が専用 UAMI で `api://AzureADTokenExchange/.default` 向けの短命トークンを取得し、認可コードと PKCE の `code_verifier` に添えて `client_assertion` として送信できることを確認します。トークン要求の `client_id` は Web アプリのアプリケーション ID です。[Microsoft の認可コードフロー](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow)
+   管理チームに設定を依頼する場合は、対象のテナント、サブスクリプション、RG、UAMI 名と上記の3項目を共有します。「その他の発行者」を選ぶ場合は「明示的なサブジェクト識別子」を指定し、このアプリ内で一意の FIC 名を付けます。
+
+3. [第4章](04-deploy.md)で API を配備し、[第5章](05-provisioning.md)で対象アカウントを同期した後、初回登録画面でサインインして QR が表示されることを確認します。
+
+API は `ENTRA_MANAGED_IDENTITY_CLIENT_ID` で指定した UAMI を使って `api://AzureADTokenExchange/.default` 向けの短命トークンを取得します。認可コードと PKCE の `code_verifier` を Entra に送る際、このトークンを `client_assertion` に、Web アプリの `ENTRA_CLIENT_ID` を `client_id` に指定します。[Microsoft の認可コードフロー](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow)
 
 [前の章](02-gateway.md) · [目次](README.md) · [次の章](04-deploy.md)

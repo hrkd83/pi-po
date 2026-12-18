@@ -1,6 +1,6 @@
 # pi-po の Azure 配備
 
-Container Apps の既定の HTTPS ホストでゲートウェイを公開し、Entra の Web アプリと SCIM の接続先を設定します。API の OIDC クライアント認証には証明書またはシークレットを使えます。API 専用マネージド ID によるフェデレーション資格情報（FIC）の利用には、API と Bicep の追加実装が必要です。[Azure 配備手順](../../docs/setup/README.md)・[Microsoft Entra ID の設定](../../docs/setup/03-entra.md)
+Container Apps の既定の HTTPS ホストでゲートウェイを公開し、Entra の Web アプリと SCIM の接続先を設定します。このディレクトリの `main.bicep` は API の OIDC クライアント認証に証明書またはシークレットを使います。API 専用マネージド ID によるフェデレーション資格情報（FIC）を使う場合は、[v2 の配備手順](../README.md)に従い、`infra/main.bicep` から配備してください。[Azure 配備手順](../../docs/setup/README.md)・[Microsoft Entra ID の設定](../../docs/setup/03-entra.md)
 
 ## 失効処理を含むAPIの更新
 

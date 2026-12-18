@@ -3,6 +3,7 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 $validate = Join-Path $repo 'scripts/deployment/validate-params.ps1'
 $settings = Get-Content -Raw -LiteralPath (Join-Path $repo 'params/dev.example.json') | ConvertFrom-Json -AsHashtable
+$validNetwork = $settings.network
 $paramsFile = [IO.Path]::GetTempFileName()
 
 function Test-NetworkCase([string[]]$Spaces, [string]$Containers, [string]$Postgres, [string]$ExpectedError) {
@@ -10,6 +11,10 @@ function Test-NetworkCase([string[]]$Spaces, [string]$Containers, [string]$Postg
         addressSpaces = $Spaces
         subnetPrefixes = @{ containers = $Containers; postgres = $Postgres }
     }
+    Test-Parameters $ExpectedError
+}
+
+function Test-Parameters([string]$ExpectedError) {
     $settings | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $paramsFile
     try {
         & $validate -ParamsFile $paramsFile | Out-Null
@@ -31,7 +36,23 @@ try {
     Test-NetworkCase @('192.0.2.0/28', '198.51.100.0/24') '192.0.2.0/27' '198.51.100.0/28' 'fit within a single VNet address space'
     Test-NetworkCase $spaces '192.0.2.0/28' '198.51.100.0/28' 'Container Apps subnet must be /27 or larger'
     Test-NetworkCase $spaces '192.0.2.0/27' '198.51.100.0/29' 'PostgreSQL subnet must be /28 or larger'
+    $settings.network = $validNetwork
+    $settings.phase = 'apps'
+    foreach ($field in 'environmentId', 'environmentDomain', 'registryServer', 'registryIdentityId') { $settings[$field] = 'fixture' }
+    foreach ($field in 'gatewayImageDigest', 'imageDigest', 'registrationImageDigest', 'webImageDigest') {
+        $settings[$field] = 'sha256:' + ('a' * 64)
+    }
+    $settings.entraTenantId = $settings.entraClientId = $settings.subscriptionId
+    Test-Parameters
+    $settings.apiOidcIdentityId = 'fixture'
+    Test-Parameters 'Invalid deployment parameters'
+    $settings.apiOidcClientId = 'invalid-guid'
+    Test-Parameters 'Invalid deployment parameters'
+    $settings.apiOidcClientId = [guid]::Empty.ToString()
+    Test-Parameters
+    $settings.Remove('apiOidcIdentityId')
+    Test-Parameters 'Invalid deployment parameters'
 } finally {
     [IO.File]::Delete($paramsFile)
 }
-Write-Output 'Deployment network validation cases passed.'
+Write-Output 'Deployment network and API OIDC parameter validation cases passed.'

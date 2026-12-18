@@ -85,6 +85,14 @@
     },
     "registryServer": { "type": "string" },
     "registryIdentityId": { "type": "string" },
+    "apiOidcIdentityId": {
+      "type": "string",
+      "description": "apps でフェデレーション認証を使う API 専用 UAMI のリソース ID。apiOidcClientId と併せて指定します。"
+    },
+    "apiOidcClientId": {
+      "type": "string",
+      "description": "API 専用 UAMI のクライアント ID。Web アプリの登録 ID は entraClientId に指定します。"
+    },
     "gatewayImageDigest": { "type": "string" },
     "imageDigest": { "type": "string" },
     "registrationImageDigest": { "type": "string" },
@@ -237,7 +245,22 @@
           "publicHostname": { "$ref": "#/$defs/provided" },
           "entraTenantId": { "$ref": "#/$defs/guid" },
           "entraClientId": { "$ref": "#/$defs/guid" }
-        }
+        },
+        "oneOf": [
+          {
+            "properties": {
+              "apiOidcIdentityId": { "const": "" },
+              "apiOidcClientId": { "const": "" }
+            }
+          },
+          {
+            "required": ["apiOidcIdentityId", "apiOidcClientId"],
+            "properties": {
+              "apiOidcIdentityId": { "$ref": "#/$defs/provided" },
+              "apiOidcClientId": { "$ref": "#/$defs/guid" }
+            }
+          }
+        ]
       }
     }
   ]

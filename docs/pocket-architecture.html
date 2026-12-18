@@ -1399,7 +1399,7 @@
               <li>
                 <strong>FastAPI</strong>
                 <code>/api/entra/callback</code>
-                <span>認可コード＋PKCE。APIが証明書で認証。IDトークンの署名、<code>state</code>、<code>nonce</code>を検証</span>
+                <span>認可コード＋PKCE。API は FIC、証明書、シークレットのいずれかで認証。IDトークンの署名、<code>state</code>、<code>nonce</code>を検証</span>
               </li>
               <li>
                 <strong>社員台帳と照合</strong>
@@ -1549,7 +1549,7 @@
         <dl class="facts admin-stack">
           <div><dt>共通の技術</dt><dd>React Router Framework Mode＋Vite＋TypeScript。React Hook FormとTanStack Queryを使う。</dd></div>
           <div><dt>独立した配信</dt><dd>社員登録は <code>apps/registration</code>、管理は <code>apps/web</code>。それぞれのイメージとリビジョンを更新する。</dd></div>
-          <div><dt>管理Webとプレビュー</dt><dd>管理WebはZustandとZodも使用。社員アプリのExpo WebプレビューはiPhone検証とAzureで無効。</dd></div>
+          <div><dt>管理Webとプレビュー</dt><dd>管理WebはZustandとZodも使用。ローカルのExpo WebはWindowsでも<code>/groups/test</code>などの詳細URLを開ける。iPhone検証とAzureではプレビューを無効にする。</dd></div>
         </dl>
       </section>
       <section class="slide" id="mobile" aria-labelledby="mobile-title">
@@ -1730,8 +1730,8 @@
               <div><dt><code>infra/</code></dt><dd><code>main.bicep</code> が <code>config/</code> の設定で <code>modules/</code> を配備。<code>nginx/</code> にWeb配信設定。</dd></div>
             </dl>
             <p>JavaScriptはpnpm workspace、Pythonはuv</p>
-            <p>Gitフックでコミットとpush前に機微情報を検査。GitHub ActionsはPRの仮マージ結果とマージ後の<code>main</code>を検査する。</p>
-            <p>公式<code>main</code>の履歴検査後、発行権限を持つ人がコミットと規則の版を<a href="public-data-check.md">監査タグ</a>に記録する。</p>
+            <p>Gitフックはコミット・push前に機微情報を検査。送信する更新があれば続いて<code>pnpm verify</code>を実行し、失敗でpushを中断する。<a href="local-tests.md">ローカルテストの手順</a></p>
+            <p>PRとpushで<code>Public data check</code>を自動実行。これが<code>main</code>唯一の必須チェック。Dockerを含む<code>pi-po CI</code>は手動起動。公式履歴の検査後に<a href="public-data-check.md">監査タグ</a>を発行する。</p>
           </section>
         </div>
         <dl class="sys-facts">
@@ -1764,7 +1764,7 @@
               </li>
               <li>
                 <strong>EntraのWebアプリを登録</strong>
-                <p>戻り先は <code>/api/entra/callback</code>。現行APIには証明書またはシークレットを設定</p>
+                <p>戻り先は <code>/api/entra/callback</code>。FIC は API 専用 ID の <code>principalId</code> を Subject に指定。証明書またはシークレットも選択可能</p>
               </li>
               <li>
                 <strong>DB移行ジョブを実行</strong>
@@ -1798,15 +1798,15 @@
         <dl class="deploy-notes">
           <div>
             <dt>フェデレーション資格情報（FIC）</dt>
-            <dd>API専用マネージドIDでOIDCのコードを交換するにはAPIとBicepの改修が必要。SCIMのフェデレーションにも別途実装が必要。</dd>
+            <dd>v2 の <code>apps</code> は <code>apiOidcIdentityId</code> と <code>apiOidcClientId</code> の指定で専用 ID を API だけに割り当てる。API はこの ID の短命トークンと Web アプリの ID を使って認可コードを交換する。Azure での FIC による初回サインインから QR 発行までの通し試験は未実施。SCIM のフェデレーションには別途実装が必要。</dd>
           </div>
           <div>
             <dt>確認済みの範囲</dt>
             <dd>個人AzureではiPhoneのログインと通知先登録を確認。devは登録者が最大100人程度の想定。Azure DNS の委任・証明書発行・公開ホストの HTTPS、配備・初回登録、無通信後の初回応答、同時アクセス時の性能は未検証。</dd>
           </div>
           <div>
-            <dt>サービス用 RG と設定値</dt>
-            <dd>例は <code>rg-dev-pi-po-svc</code>。既存の v1 は指定済み RG を利用。<a href="setup/README.md">Azureへの配備手順</a>・<a href="setup/01-prerequisites.md">配備先とサイズの選択</a>・<a href="../params/">記入例</a>・<a href="../params/params.schema.json">入力スキーマ</a>・<a href="setup/03-entra.md">Microsoft Entra IDの設定</a>・<a href="prototype-acceptance.md">受け入れ試験</a></dd>
+            <dt>サービス用 RG と API 専用 ID</dt>
+            <dd>例は <code>rg-dev-pi-po-svc</code>。v1 は指定済み RG を利用。v2 の <code>foundation</code> は OIDC 専用のユーザー割り当てマネージド ID を作成する。専用 ID に Azure ロールは付与せず、ACR のイメージ取得には従来の ID を使う。名前は <code>id-&lt;environmentName&gt;-&lt;productName&gt;-api-oidc</code>。既存の v2 基盤には<a href="../infra/modules/services/api-oidc-identity.bicep">同じモジュール</a>を単独で増分配備できる。<a href="setup/README.md">Azureへの配備手順</a>・<a href="setup/01-prerequisites.md">配備先とサイズの選択</a>・<a href="../params/">記入例</a>・<a href="../params/params.schema.json">入力スキーマ</a>・<a href="setup/03-entra.md">Microsoft Entra IDの設定</a>・<a href="prototype-acceptance.md">受け入れ試験</a></dd>
           </div>
         </dl>
       </section>

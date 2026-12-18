@@ -53,6 +53,7 @@ class Settings(BaseSettings):
     entra_client_id: str | None = None
     entra_client_secret: SecretStr | None = None
     entra_client_pem_file: Path | None = None
+    entra_managed_identity_client_id: str | None = None
     entra_admin_object_ids: CsvList = ()
     scim_token: SecretStr | None = None
     ios_app_ids: CsvList = ()
@@ -77,7 +78,7 @@ class Settings(BaseSettings):
             return tuple(part.strip() for part in value.split(",") if part.strip())
         return value
 
-    @field_validator("entra_tenant_id", "entra_client_id")
+    @field_validator("entra_tenant_id", "entra_client_id", "entra_managed_identity_client_id")
     @classmethod
     def validate_guid(cls, value: str | None) -> str | None:
         if value is None or not value.strip():
@@ -109,10 +110,11 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_entra(self) -> "Settings":
-        if self.entra_client_secret and self.entra_client_pem_file:
+        if self._entra_credential_count > 1:
             raise ValueError("Select just one Entra client credential")
-        credential = self.entra_client_secret or self.entra_client_pem_file
-        if (self.entra_client_id or credential) and not self.entra_enabled:
+        if self.entra_managed_identity_client_id and self.entra_managed_identity_client_id == self.entra_client_id:
+            raise ValueError("The managed identity and Entra app must have different client IDs")
+        if (self.entra_client_id or self._entra_credential_count) and not self.entra_enabled:
             raise ValueError("Entra login requires a tenant, client ID and client credential")
         if self.entra_enabled and self.demo_mode:
             raise ValueError("Set DEMO_MODE=false before enabling Entra login")
@@ -121,11 +123,15 @@ class Settings(BaseSettings):
         return self
 
     @property
-    def entra_enabled(self) -> bool:
-        return bool(
-            self.entra_tenant_id and self.entra_client_id
-            and (self.entra_client_secret or self.entra_client_pem_file)
+    def _entra_credential_count(self) -> int:
+        return sum(
+            bool(value)
+            for value in (self.entra_client_secret, self.entra_client_pem_file, self.entra_managed_identity_client_id)
         )
+
+    @property
+    def entra_enabled(self) -> bool:
+        return bool(self.entra_tenant_id and self.entra_client_id and self._entra_credential_count == 1)
 
     @property
     def rp_id(self) -> str:
